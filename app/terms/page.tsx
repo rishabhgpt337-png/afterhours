@@ -1,0 +1,1 @@
+export default function Terms(){return <main className="page subpage"><h1>Event terms</h1><p className="lead">Meet the listed minimum age, follow venue and host rules, and never share private addresses or ticket codes. A ticket applies to the named event and is subject to its published refund policy.</p></main>}

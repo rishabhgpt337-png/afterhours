@@ -1,0 +1,1 @@
+export default function Loading(){return <main className="page subpage" aria-busy="true"><div className="skeleton"/><div className="cards"><div className="skeleton small"/><div className="skeleton small"/><div className="skeleton small"/></div></main>}
