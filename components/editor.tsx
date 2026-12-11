@@ -19,8 +19,10 @@ export function EventEditor({event,initialTiers,city,demo}:{event?:EditorEvent;i
     const f=new FormData(e.currentTarget)
     const get=(key:string)=>String(f.get(key)||'')
     task.run(async()=>{
+      const rawStarts=get('starts')
+      const starts=rawStarts.length===16?rawStarts+':00+05:30':rawStarts+'+05:30'
       const result=await action<{id:string}>('save-event',{id:event?.id,title:get('title'),description:get('description'),category:get('category'),cover,
-        starts:get('starts')+':00+05:30',city:get('city'),area:get('area'),address:get('address'),capacity:Number(get('capacity')),age:Number(get('age')),
+        starts,city:get('city'),area:get('area'),address:get('address'),capacity:Number(get('capacity')),age:Number(get('age')),
         refund:Math.round(Number(get('refund'))*100),approval:f.has('approval'),tags:f.getAll('tags'),tiers})
       router.push('/event/'+result.id)
     })

@@ -15,10 +15,12 @@ export function Tickets(){
   async function refresh(signal?:AbortSignal){
     try{
       const res=await fetch('/api/action',{cache:'no-store',signal})
-      if(!res.ok){if(res.status===401) localStorage.removeItem(saveKey);throw new Error((await res.json()).error)}
-      const data=await res.json()
-      setTickets(data.tickets);setRequests(data.requests);setOffline(false)
-      if(localStorage.getItem(saveKey)!==null) localStorage.setItem(saveKey,JSON.stringify(data.tickets))
+      const text=await res.text()
+      let data:Record<string,unknown>={}
+      if(text) try{data=JSON.parse(text)}catch{}
+      if(!res.ok){if(res.status===401) localStorage.removeItem(saveKey);throw new Error(typeof data.error==='string'?data.error:'Could not load tickets.')}
+      setTickets((data.tickets as Ticket[])||[]);setRequests((data.requests as RequestRow[])||[]);setOffline(false)
+      if(localStorage.getItem(saveKey)!==null) localStorage.setItem(saveKey,JSON.stringify(data.tickets||[]))
     }catch(error){
       if(signal?.aborted) return
       if(!navigator.onLine){

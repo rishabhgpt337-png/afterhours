@@ -10,7 +10,8 @@ export async function generateMetadata({params}:Props){
   const data=await detail((await params).id)
   if(!data) return {}
   const e=data.event
-  const cover=e.cover.startsWith('/')?new URL(e.cover,process.env.APP_URL||'http://localhost:3100').href:e.cover
+  const baseUrl=process.env.APP_URL||(process.env.VERCEL_URL?'https://'+process.env.VERCEL_URL:'http://localhost:3100')
+  const cover=e.cover.startsWith('/')?new URL(e.cover,baseUrl).href:e.cover
   return {title:e.title,description:e.description,openGraph:{title:e.title,description:e.description,images:[cover]}}
 }
 export default async function Page({params}:Props){

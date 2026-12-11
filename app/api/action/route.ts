@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import QRCode from 'qrcode'
 import { createClient } from '@supabase/supabase-js'
-import { viewer, supabase } from '@/lib/auth'
+import { viewer, supabase, supabaseConfig } from '@/lib/auth'
 import { database, demo, one } from '@/lib/db'
 import { AppError, audit, buy, config, hostCheckout, ticketCode, validSignature } from '@/lib/payments'
 import { cancelEvent, eventForm, saveEvent } from '@/lib/hosting'
@@ -10,19 +10,31 @@ import type { Ticket } from '@/lib/model'
 
 const id=z.string().min(1).max(120)
 const short=z.string().trim().max(80)
+function requestOrigin(req:Request){
+  const reqUrl=new URL(req.url)
+  const host=(req.headers.get('x-forwarded-host')||req.headers.get('host')||reqUrl.host).split(',')[0].trim()
+  const localHost=/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)
+  const proto=(req.headers.get('x-forwarded-proto')||(localHost?'http':'https')).split(',')[0].trim()
+  return `${proto}://${host}`
+}
+function allowedOrigins(req:Request){
+  const origins=new Set<string>([requestOrigin(req)])
+  for(const raw of [process.env.APP_URL,process.env.NEXT_PUBLIC_APP_URL,process.env.VERCEL_URL?`https://${process.env.VERCEL_URL}`:'']){
+    if(!raw) continue
+    try{origins.add(new URL(raw.trim()).origin)}catch{}
+  }
+  return origins
+}
 export async function POST(req:Request){
   try{
     const origin=req.headers.get('origin')
-    const host=req.headers.get('host')||''
-    const localHost=/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)
-    const expected=process.env.APP_URL||(demo&&localHost?'http://'+host:new URL(req.url).origin)
-    if(origin!==new URL(expected).origin) throw new AppError('Invalid origin.',403)
-    const db=await database()
+    if(!origin||!allowedOrigins(req).has(origin)) throw new AppError('Invalid origin.',403)
     const type=new URL(req.url).searchParams.get('type')
-    const user=await viewer()
     if(!demo&&['email','otp','google','logout'].includes(type||'')){
+      const {url,key}=supabaseConfig()
+      if(!url||!key) throw new AppError('Configure Supabase Auth environment variables to sign in.',503)
       const auth=await supabase()
-      const callback=new URL('/auth/callback',expected).href
+      const callback=new URL('/auth/callback',origin).href
       if(type==='logout'){await auth.auth.signOut();return Response.json({ok:true})}
       if(type==='google'){
         const {data,error}=await auth.auth.signInWithOAuth({provider:'google',options:{redirectTo:callback}})
@@ -30,10 +42,12 @@ export async function POST(req:Request){
         return Response.json({url:data.url})
       }
       const body=z.object({email:z.email(),token:z.string().optional()}).parse(await req.json())
-      const {error}=type==='email'?await auth.auth.signInWithOtp({email:body.email,options:{emailRedirectTo:callback}}):await auth.auth.verifyOtp({email:body.email,token:z.string().regex(/^\d{6,8}$/).parse(body.token),type:'email'})
+      const {error}=type==='email'?await auth.auth.signInWithOtp({email:body.email,options:{emailRedirectTo:callback}}):await auth.auth.verifyOtp({email:body.email,token:z.string().trim().regex(/^\d{6,8}$/).parse(body.token),type:'email'})
       if(error) throw new AppError(error.message)
       return Response.json({ok:true})
     }
+    const db=await database()
+    const user=await viewer()
     if(!user) throw new AppError('Sign in to continue.',401)
     const limit=await one<{hits:number}>(db,`INSERT INTO rate_limits(bucket,window_id) VALUES($1,$2)
       ON CONFLICT(bucket,window_id) DO UPDATE SET hits=rate_limits.hits+1 RETURNING hits`,user.id,Math.floor(Date.now()/60000))
@@ -48,8 +62,10 @@ export async function POST(req:Request){
       if(!(file.type==='image/png'&&png||file.type==='image/jpeg'&&jpeg||file.type==='image/webp'&&webp)) throw new AppError('The image does not match its file type.')
       const host=await one(db,"SELECT user_id FROM host_profiles WHERE user_id=$1 AND status='approved'",user.id)
       if(!host) throw new AppError('A host account is required.',403)
-      if(!process.env.SUPABASE_SERVICE_ROLE_KEY) throw new AppError('Configure Supabase Storage to upload images.',503)
-      const storage=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY).storage.from('event-covers')
+      const serviceKey=(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY||'').trim()
+      const {url:supabaseUrl}=supabaseConfig()
+      if(!serviceKey||!supabaseUrl) throw new AppError('Configure Supabase Storage to upload images.',503)
+      const storage=createClient(supabaseUrl,serviceKey).storage.from('event-covers')
       const key=user.id+'/'+randomUUID()+'.'+file.type.split('/')[1]
       const {error}=await storage.upload(key,bytes,{contentType:file.type})
       if(error) throw new AppError('Image upload failed.',502)
@@ -138,14 +154,20 @@ export async function POST(req:Request){
   }
 }
 export async function GET(){
-  const user=await viewer()
-  if(!user) return Response.json({error:'Sign in to see your tickets.'},{status:401})
-  const db=await database()
-  const rows=await db.query<Omit<Ticket,'qr'|'code'>>(`SELECT k.id,k.checked_in_at,e.title,e.starts_at,e.address,e.area,e.city
-    FROM tickets k JOIN orders o ON o.id=k.order_id JOIN ticket_tiers t ON t.id=o.tier_id JOIN events e ON e.id=t.event_id
-    WHERE o.user_id=$1 AND k.voided_at IS NULL ORDER BY e.starts_at`,[user.id])
-  const requests=await db.query(`SELECT o.id,o.tier_id,o.state,e.title,e.id AS event_id FROM orders o JOIN ticket_tiers t ON t.id=o.tier_id JOIN events e ON e.id=t.event_id
-    WHERE o.user_id=$1 AND o.state IN ('requested','approved','declined','pending','creating') ORDER BY o.created_at DESC`,[user.id])
-  const tickets=await Promise.all(rows.map(async row=>{const code=ticketCode(row.id);return {...row,code,qr:await QRCode.toDataURL(code,{width:230,margin:2})}}))
-  return Response.json({tickets,requests},{headers:{'Cache-Control':'private, no-store'}})
+  try{
+    const user=await viewer()
+    if(!user) return Response.json({error:'Sign in to see your tickets.'},{status:401})
+    const db=await database()
+    const rows=await db.query<Omit<Ticket,'qr'|'code'>>(`SELECT k.id,k.checked_in_at,e.title,e.starts_at,e.address,e.area,e.city
+      FROM tickets k JOIN orders o ON o.id=k.order_id JOIN ticket_tiers t ON t.id=o.tier_id JOIN events e ON e.id=t.event_id
+      WHERE o.user_id=$1 AND k.voided_at IS NULL ORDER BY e.starts_at`,[user.id])
+    const requests=await db.query(`SELECT o.id,o.tier_id,o.state,e.title,e.id AS event_id FROM orders o JOIN ticket_tiers t ON t.id=o.tier_id JOIN events e ON e.id=t.event_id
+      WHERE o.user_id=$1 AND o.state IN ('requested','approved','declined','pending','creating') ORDER BY o.created_at DESC`,[user.id])
+    const tickets=await Promise.all(rows.map(async row=>{const code=ticketCode(row.id);return {...row,code,qr:await QRCode.toDataURL(code,{width:230,margin:2})}}))
+    return Response.json({tickets,requests},{headers:{'Cache-Control':'private, no-store'}})
+  }catch(error){
+    if(error instanceof AppError) return Response.json({error:error.message},{status:error.status})
+    console.error(error)
+    return Response.json({error:'Could not load tickets.'},{status:500})
+  }
 }

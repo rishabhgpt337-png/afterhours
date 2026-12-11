@@ -1,7 +1,12 @@
+async function readJson(response:Response){
+  const text=await response.text()
+  if(!text) return {}
+  try{return JSON.parse(text)}catch{return {}}
+}
 export async function action<T=Record<string,unknown>>(type:string,body:unknown={}):Promise<T>{
   const form=body instanceof FormData
   const response=await fetch('/api/action?type='+type,{method:'POST',headers:form?{}:{'Content-Type':'application/json'},body:form?body:JSON.stringify(body)})
-  const data=await response.json()
+  const data=await readJson(response) as {error?:string}&T
   if(!response.ok) throw new Error(data.error||'Action failed.')
   return data
 }

@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { supabaseConfig } from './auth'
 import { database, demo, one } from './db'
 import { AppError, audit, razor } from './payments'
 import { categories, vibes } from './model'
 
 export const eventForm=z.object({
   id:z.string().optional(),title:z.string().trim().min(3).max(100),description:z.string().trim().min(10).max(4000),
-  category:z.enum(categories as [string,...string[]]),cover:z.string().max(1000).refine(s=>/^\/photos\/[a-z]+\.jpg$/.test(s)||Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL&&s.startsWith(process.env.NEXT_PUBLIC_SUPABASE_URL+'/storage/v1/object/public/event-covers/'))),
+  category:z.enum(categories as [string,...string[]]),cover:z.string().max(1000).refine(s=>{
+    const base=supabaseConfig().url
+    return /^\/photos\/[a-z]+\.jpg$/.test(s)||Boolean(base&&s.startsWith(base+'/storage/v1/object/public/event-covers/'))
+  }),
   starts:z.iso.datetime({offset:true}),city:z.string().trim().min(2).max(60),area:z.string().trim().min(2).max(120),address:z.string().trim().min(5).max(300),
   capacity:z.number().int().min(1).max(500),age:z.union([z.literal(0),z.literal(18),z.literal(21)]),approval:z.boolean(),
   refund:z.number().int().min(0).max(10000),tags:z.array(z.enum(vibes as [string,...string[]])).max(4),

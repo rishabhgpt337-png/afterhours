@@ -22,7 +22,8 @@ export async function razor<T>(endpoint:string,body:unknown){
   return await response.json() as T
 }
 export type FeeConfig={host_fee:number;commission_bps:number;gateway_bps:number}
-export const config=(db:DB)=>one<FeeConfig>(db,'SELECT * FROM platform_config WHERE id=1')
+const defaultConfig:FeeConfig={host_fee:49900,commission_bps:500,gateway_bps:236}
+export const config=async (db:DB)=>(await one<FeeConfig>(db,'SELECT * FROM platform_config WHERE id=1'))??defaultConfig
 export const audit=(db:DB,actor:string,action:string,ref:string)=>db.query('INSERT INTO audit_logs(actor,action,reference) VALUES($1,$2,$3)',[actor,action,ref])
 type Order={id:string;state:string;user_id:string;tier_id:string|null;amount:number;host_net:number;gateway_order:string|null}
 const checkout=(o:Order)=>({state:o.state,orderId:o.gateway_order,amount:o.amount,key:process.env.RAZORPAY_KEY_ID})
@@ -32,9 +33,9 @@ export async function reserve(db:DB,user:string,tierId:string,ageAccepted:boolea
     const tier=await one<{event_id:string;price:number;quantity:number}>(tx,'SELECT * FROM ticket_tiers WHERE id=$1',tierId)
     if(!tier) throw new AppError('Ticket tier unavailable.',404)
     const event=await one<{id:string;host_id:string;capacity:number;age:number;approval:boolean;status:string;starts_at:string}>(tx,'SELECT * FROM events WHERE id=$1 FOR UPDATE',tier.event_id)
-    if(event.status!=='published'||new Date(event.starts_at)<=new Date()) throw new AppError('Event is unavailable.',409)
+    if(!event||event.status!=='published'||new Date(event.starts_at)<=new Date()) throw new AppError('Event is unavailable.',409)
     const host=await one<{account_id:string|null;status:string}>(tx,'SELECT account_id,status FROM host_profiles WHERE user_id=$1',event.host_id)
-    if(host.status!=='approved') throw new AppError('Event is unavailable.',409)
+    if(!host||host.status!=='approved') throw new AppError('Event is unavailable.',409)
     if(event.age && !ageAccepted) throw new AppError('Confirm the age requirement and terms.')
     const existing=await one<Order>(tx,'SELECT * FROM orders WHERE user_id=$1 AND tier_id=$2 AND state IN '+active,user,tierId)
     if(existing && existing.state!=='approved') return {order:existing,create:false}
@@ -115,6 +116,6 @@ export async function capture(db:DB,payment:{id:string;order_id:string;amount:nu
 }
 export function ticketCode(id:string){
   const secret=process.env.TICKET_SECRET || (demo?'local-afterhours-demo-key':'')
-  if(!secret) throw new Error('TICKET_SECRET is required')
+  if(!secret) throw new AppError('TICKET_SECRET is required.',503)
   return id+'.'+sign(id,secret)
 }

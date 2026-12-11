@@ -1,7 +1,8 @@
 import { one, type DB } from './db'
 
 export async function sendTicketEmail(db:DB,orderId:string){
-  const {RESEND_API_KEY:key,TICKET_FROM_EMAIL:from,APP_URL:origin}=process.env
+  const {RESEND_API_KEY:key,TICKET_FROM_EMAIL:from}=process.env
+  const origin=process.env.APP_URL||(process.env.VERCEL_URL?'https://'+process.env.VERCEL_URL:'')
   if(!key||!from||!origin) return
   const row=await one<{email:string|null;title:string}>(db,`SELECT u.email,e.title FROM tickets k JOIN orders o ON o.id=k.order_id
     JOIN users u ON u.id=o.user_id JOIN ticket_tiers t ON t.id=o.tier_id JOIN events e ON e.id=t.event_id WHERE o.id=$1`,orderId)
