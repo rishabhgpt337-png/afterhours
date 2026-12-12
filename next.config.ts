@@ -6,7 +6,9 @@ const config: NextConfig = {
   agentRules: false,
   experimental: { agentUpgrade: false },
   serverExternalPackages: ['@electric-sql/pglite'],
-  outputFileTracingIncludes: { '/*': ['./db/*.sql'] },
+  outputFileTracingIncludes: {
+    '/*': ['./db/*.sql', './node_modules/@electric-sql/pglite/dist/**/*'],
+  },
   images: {
     remotePatterns: [
       {

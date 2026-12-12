@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import { database, demo, one, type DB } from './db'
+import { database, demo, isDemoRuntime, one, type DB } from './db'
 import type { DemoPersona, Profile, UserRole } from './types'
 
 export const DEMO_COOKIE_NAME = 'ah_demo_user'
@@ -106,7 +106,7 @@ export const supabase = createSupabaseServerClient
 /** Resolve the currently active user profile (Demo cookie persona or Supabase Auth user). */
 export async function getSessionUser(): Promise<Profile | null> {
   const db = await database()
-  if (demo) {
+  if (demo || isDemoRuntime) {
     let personaId = 'demo-attendee'
     try {
       const jar = await cookies()

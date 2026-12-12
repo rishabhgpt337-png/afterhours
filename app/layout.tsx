@@ -4,7 +4,7 @@ import { AppProviders } from '@/components/providers'
 import { AppChrome } from '@/components/layout/AppChrome'
 import type { HeaderNotification, HeaderUser } from '@/components/layout/SiteHeader'
 import { viewer } from '@/lib/auth'
-import { database } from '@/lib/db'
+import { database, demo as isDemoMode } from '@/lib/db'
 import type { NotificationItem } from '@/lib/types'
 import './globals.css'
 
@@ -54,16 +54,6 @@ export const viewport: Viewport = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const dbUrl = (
-    process.env.DATABASE_URL ||
-    process.env.POSTGRES_URL ||
-    process.env.POSTGRES_URL_NON_POOLING ||
-    ''
-  ).trim()
-  const isDemoMode =
-    process.env.DEMO_MODE === 'true' ||
-    (process.env.NODE_ENV === 'development' && !dbUrl && process.env.DEMO_MODE !== 'false')
-
   let headerUser: HeaderUser | null = null
   let headerNotifications: HeaderNotification[] = []
 
