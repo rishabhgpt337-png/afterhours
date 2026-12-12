@@ -1,2 +1,5 @@
-import { Tickets } from '@/components/tickets'
-export default function Page(){return <Tickets/>}
+import { redirect } from 'next/navigation'
+
+export default function LegacyTicketsRedirectPage() {
+  redirect('/account/tickets')
+}

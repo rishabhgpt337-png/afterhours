@@ -1,35 +1,217 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import { database, demo, one } from './db'
+import { database, demo, one, type DB } from './db'
+import type { DemoPersona, Profile, UserRole } from './types'
 
-export type User={id:string;name:string;email?:string;role:string;bio?:string;city?:string;instagram?:string;avatar?:string}
-export function supabaseConfig(){
-  const url=(process.env.NEXT_PUBLIC_SUPABASE_URL||process.env.SUPABASE_URL||'').trim().replace(/\/$/,'')
-  const key=(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||process.env.SUPABASE_PUBLISHABLE_KEY||process.env.SUPABASE_ANON_KEY||'').trim()
-  return {url,key}
+export const DEMO_COOKIE_NAME = 'ah_demo_user'
+
+export const DEMO_PERSONAS: DemoPersona[] = [
+  {
+    id: 'demo-attendee',
+    role: 'attendee',
+    label: 'Attendee',
+    displayName: 'Aarav Mehta',
+    username: 'aarav_m',
+    subtitle: 'Discover events, book tickets & VIP tables',
+  },
+  {
+    id: 'demo-host',
+    role: 'host',
+    label: 'House Host',
+    displayName: 'Ananya Verma',
+    username: 'ananya_hosts',
+    subtitle: 'Manage Pali Hill house party & guest approvals',
+  },
+  {
+    id: 'demo-club-owner',
+    role: 'club_owner',
+    label: 'Club Owner',
+    displayName: 'Vikramaditya Oberoi',
+    username: 'vikram_kittysu',
+    subtitle: 'Kitty Su & Aer · Tables, staff & payouts',
+  },
+  {
+    id: 'demo-promoter',
+    role: 'promoter',
+    label: 'Promoter',
+    displayName: 'Kabir Malhotra',
+    username: 'kabir_nights',
+    subtitle: 'Referral code KABIR20 · Commissions',
+  },
+  {
+    id: 'demo-staff',
+    role: 'staff',
+    label: 'Door Staff',
+    displayName: 'Rohan Sawant',
+    username: 'rohan_scanner',
+    subtitle: 'QR gate scanner & guest check-in',
+  },
+  {
+    id: 'demo-admin',
+    role: 'admin',
+    label: 'Admin',
+    displayName: 'Siddharth Rao',
+    username: 'sid_admin',
+    subtitle: 'Platform config, verifications & reports',
+  },
+]
+
+export class AuthError extends Error {
+  constructor(
+    message: string,
+    public status: number = 401
+  ) {
+    super(message)
+  }
 }
-export async function supabase(){
-  const {url,key}=supabaseConfig()
-  if(!url||!key) throw new Error('Configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.')
-  const jar=await cookies()
-  return createServerClient(url,key,{
-    cookies:{
-      getAll:()=>jar.getAll(),
-      setAll:items=>{
-        try{for(const {name,value,options} of items) jar.set(name,value,options)}
-        catch{/* Read-only cookies during Server Component rendering */}
-      }
-    }
+
+export function supabaseConfig() {
+  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '')
+    .trim()
+    .replace(/\/$/, '')
+  const key = (
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    ''
+  ).trim()
+  return { url, key }
+}
+
+export async function createSupabaseServerClient() {
+  const { url, key } = supabaseConfig()
+  if (!url || !key) {
+    throw new Error('Configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.')
+  }
+  const jar = await cookies()
+  return createServerClient(url, key, {
+    cookies: {
+      getAll: () => jar.getAll(),
+      setAll: (items) => {
+        try {
+          for (const { name, value, options } of items) {
+            jar.set(name, value, options)
+          }
+        } catch {
+          // Read-only cookies during Server Component rendering
+        }
+      },
+    },
   })
 }
-export async function viewer():Promise<User|undefined>{
-  const db=await database()
-  if(demo) return one<User>(db,'SELECT * FROM users WHERE id=$1','demo')
-  const {url,key}=supabaseConfig()
-  if(!url||!key) return
-  const {data:{user},error}=await (await supabase()).auth.getUser()
-  if(error||!user) return
-  const name=user.user_metadata?.full_name||user.user_metadata?.name||user.email?.split('@')[0]||'Guest'
-  await db.query('INSERT INTO users(id,name,email) VALUES($1,$2,$3) ON CONFLICT(id) DO UPDATE SET email=COALESCE(users.email,EXCLUDED.email)',[user.id,name,user.email??null])
-  return one<User>(db,'SELECT * FROM users WHERE id=$1',user.id)
+
+export const supabase = createSupabaseServerClient
+
+/** Resolve the currently active user profile (Demo cookie persona or Supabase Auth user). */
+export async function getSessionUser(): Promise<Profile | null> {
+  const db = await database()
+  if (demo) {
+    let personaId = 'demo-attendee'
+    try {
+      const jar = await cookies()
+      const cookieVal = jar.get(DEMO_COOKIE_NAME)?.value?.trim()
+      if (cookieVal) personaId = cookieVal
+    } catch {
+      // Outside Next.js request context (e.g. CLI test)
+    }
+    const found = await one<Profile>(db, 'SELECT * FROM profiles WHERE id = $1', personaId)
+    if (found) return found
+    return (await one<Profile>(db, 'SELECT * FROM profiles WHERE id = $1', 'demo-attendee')) ?? null
+  }
+
+  const { url, key } = supabaseConfig()
+  if (!url || !key) return null
+
+  const client = await createSupabaseServerClient()
+  const {
+    data: { user },
+    error,
+  } = await client.auth.getUser()
+  if (error || !user) return null
+
+  const displayName =
+    user.user_metadata?.full_name ||
+    user.user_metadata?.name ||
+    user.email?.split('@')[0] ||
+    'Guest'
+  const avatar = user.user_metadata?.avatar_url || null
+
+  await db.query(
+    `INSERT INTO profiles (id, display_name, avatar)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (id) DO UPDATE SET
+       display_name = COALESCE(NULLIF(profiles.display_name, ''), EXCLUDED.display_name),
+       avatar = COALESCE(profiles.avatar, EXCLUDED.avatar)`,
+    [user.id, displayName, avatar]
+  )
+
+  return (await one<Profile>(db, 'SELECT * FROM profiles WHERE id = $1', user.id)) ?? null
+}
+
+/** Compatibility alias returning Profile | undefined. */
+export async function viewer(): Promise<Profile | undefined> {
+  return (await getSessionUser()) ?? undefined
+}
+
+/** Require an authenticated, non-suspended user. */
+export async function requireUser(): Promise<Profile> {
+  const user = await getSessionUser()
+  if (!user) throw new AuthError('Sign in to continue.', 401)
+  if (user.suspended) throw new AuthError('Your account has been suspended.', 403)
+  return user
+}
+
+/** Require the current user to hold one of the permitted roles. */
+export async function requireRole(roles: UserRole | UserRole[]): Promise<Profile> {
+  const user = await requireUser()
+  const allowed = Array.isArray(roles) ? roles : [roles]
+  if (!allowed.includes(user.role)) {
+    throw new AuthError('You do not have permission to perform this action.', 403)
+  }
+  return user
+}
+
+/** Check if a user is authorized to manage or scan tickets for an event. */
+export async function isEventOrganizerOrStaff(
+  db: DB,
+  eventId: string,
+  userId: string
+): Promise<boolean> {
+  const row = await one<{ allowed: boolean }>(
+    db,
+    `SELECT EXISTS (
+      SELECT 1 FROM profiles p WHERE p.id = $2 AND p.role = 'admin' AND NOT p.suspended
+    ) OR EXISTS (
+      SELECT 1 FROM events e
+      LEFT JOIN clubs c ON c.id = e.club_id
+      LEFT JOIN club_staff cs ON cs.club_id = e.club_id AND cs.user_id = $2 AND cs.status = 'active'
+      WHERE e.id = $1
+        AND (e.organizer_id = $2 OR c.owner_id = $2 OR cs.id IS NOT NULL)
+    ) AS allowed`,
+    eventId,
+    userId
+  )
+  return Boolean(row?.allowed)
+}
+
+/** Check if a user owns or manages a club. */
+export async function isClubManagerOrOwner(
+  db: DB,
+  clubId: string,
+  userId: string
+): Promise<boolean> {
+  const row = await one<{ allowed: boolean }>(
+    db,
+    `SELECT EXISTS (
+      SELECT 1 FROM profiles p WHERE p.id = $2 AND p.role = 'admin' AND NOT p.suspended
+    ) OR EXISTS (
+      SELECT 1 FROM clubs c
+      LEFT JOIN club_staff cs ON cs.club_id = c.id AND cs.user_id = $2 AND cs.status = 'active' AND cs.role IN ('manager', 'promoter_manager')
+      WHERE c.id = $1 AND (c.owner_id = $2 OR cs.id IS NOT NULL)
+    ) AS allowed`,
+    clubId,
+    userId
+  )
+  return Boolean(row?.allowed)
 }

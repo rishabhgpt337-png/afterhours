@@ -1,73 +1,96 @@
-# Afterhours
+# Afterhours — Mumbai Nightlife & Event Ticketing
 
-Afterhours is a mobile-first event discovery and ticketing MVP. The local demo includes ten upcoming events and three hosts, a pre-signed-in demo account with admin access, and persistent local PostgreSQL data through PGlite.
+Afterhours is a full-stack nightlife discovery, VIP table booking, private house-party guestlist, promoter referral, and QR door check-in platform built for Mumbai.
 
-## Run locally
+## Key Capabilities
 
-Requires Node.js 22 or later and npm.
+- **Mumbai Discovery (`/`, `/events`, `/clubs`)**: Filter by Mumbai neighborhoods (`Bandra West`, `Juhu`, `Lower Parel`, `Worli`, `Andheri`, `Colaba`, `Khar`, `Powai`), music genres, categories, date windows, and price tiers.
+- **Private House-Party Privacy**: Events marked `is_private` display neighborhood area only (`area`) in public listings and detail pages; exact street addresses (`venue_address`) are locked server-side until host approval and confirmed payment (`getUnlockedPrivateAddress`).
+- **Integer-Paise Checkout & Razorpay Route (`/events/[slug]/checkout`)**: Server-side fee calculation with discount codes (`AFTER10`, `BANDRA200`, `VIP500`), promoter referral tracking (`KABIR20`, etc.), 15-minute inventory reservation holds, Razorpay Route `on_hold` payouts, and HMAC-SHA256 verified webhooks (`/api/webhook`).
+- **QR Ticket Wallet & Offline Door Scanner (`/account/tickets`, `/host`, `/club`)**: HMAC-signed `AH1.<ticketId>.<eventId>.<hmac>` passes, `.ics` calendar export, ticket transfers, self-serve policy refunds, and `@zxing/browser` camera/offline-queue door check-in (`/api/checkin`).
+- **Admin Console (`/admin/*`)**: Platform overview, 85+ user management, club & host KYC verification queues, event moderation, payout approvals & admin refunds, safety reports + audit log viewer, and live `platform_config` pricing controls.
+
+---
+
+## Local Quickstart (Demo Mode)
+
+Requires **Node.js 22+** and **npm**.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3100. No environment variables are needed for the local demo. Try **Boards & Banter** for a free RSVP, then open **My Tickets** to see its QR code. Use **Create** to publish a free event under the demo account and test check-in from **Host dashboard**. Demo mode skips host signup payment for local event creation.
+Open [http://127.0.0.1:3100](http://127.0.0.1:3100).
+
+When `DATABASE_URL` is omitted (or `DEMO_MODE=true`), Afterhours boots automatically against local **PGlite** (`.data/local`) seeded from `db/schema.sql` and `db/seed.sql` with:
+- **6 Mumbai clubs**: Kitty Su Mumbai, Aer, Trilogy, Escobar, antiSOCIAL, Bonobo
+- **20 Mumbai events**: club nights, 8 house parties (including private invite/approval events), college fest, rooftop sundowner, pool party, music festival, and 3 past events
+- **85 profiles**: 50 attendees, 10 hosts, 15 promoters, 4 club owners, 4 door staff, 2 admins
+
+### Seeded Demo Personas
+
+Switch roles anytime via the header role switcher or `/auth`:
+
+| Persona | Role | ID | Highlights |
+| --- | --- | --- | --- |
+| **Aarav Mehta** | `attendee` | `demo-attendee` | Confirmed QR tickets, unlocked Pali Hill address, favorites |
+| **Ananya Verma** | `host` | `demo-host` | Pali Hill Rooftop Afterhours, pending guest approvals, door scanner |
+| **Vikramaditya Oberoi** | `club_owner` | `demo-club-owner` | Kitty Su & Aer, VIP tables, staff, analytics, payouts |
+| **Kabir Malhotra** | `promoter` | `demo-promoter` | Referral code `KABIR20`, live commission ledger |
+| **Rohan Sawant** | `staff` | `demo-staff` | Door QR scanner & offline check-in mode |
+| **Siddharth Rao** | `admin` | `demo-admin` | Full `/admin` console, KYC queues, payout releases, fee settings |
+
+---
+
+## Scripts
 
 ```sh
-npm run typecheck
-npm test
-npm run build
+npm run dev        # Start Next.js dev server at http://127.0.0.1:3100
+npm run typecheck  # Run TypeScript strict typecheck (tsc --noEmit)
+npm test           # Run automated test suite (tsx --test tests/*.test.ts)
+npm run build      # Production Next.js build
+npm start          # Serve production build on port 3100
 ```
 
-## Design credits
+---
 
-Afterhours' redesign follows [Unslop](https://github.com/heydamir/unslop) by [Damir Sokolovsky](https://heydamir.design/unslop), CC BY 4.0. The featured dinner photograph is by [Stefan Vibes on Unsplash](https://unsplash.com/photos/family-and-friends-at-outdoor-party-nOpSLkSuqlY).
+## Supabase & Razorpay Test Setup (Production / Staging)
 
-## Project structure
+1. **Environment Variables**: Copy `.env.example` to `.env.local` and set `DEMO_MODE=false`.
+2. **PostgreSQL & RLS**: Run `db/schema.sql` in the Supabase SQL Editor (creates all 21 tables, indexes, and RLS policies). Set `DATABASE_URL` to your Supabase Pooler connection string with SSL enabled.
+3. **Auth & Storage**:
+   - Configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
+   - Enable Email OTP / Magic Link and Google OAuth in Supabase Auth, adding `APP_URL/auth/callback` as an allowed redirect URL.
+   - Create a public `event-covers` storage bucket (3 MB max, `image/jpeg`, `image/png`, `image/webp`).
+4. **Razorpay & Route**:
+   - Set **test-mode** `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`.
+   - Enable Razorpay Route linked accounts for club owners/hosts (`acc_...`).
+   - Point a Razorpay webhook to `https://<your-domain>/api/webhook` subscribed to `payment.captured`, `transfer.processed`, `transfer.failed`, `refund.processed`, and `refund.failed`.
+5. **QR Signing Secret**: Set `TICKET_SECRET` to a random 32+ character string before deploying.
 
-- `app/` — App Router screens, auth callback, JSON actions, attendee CSV, and Razorpay webhook.
-- `components/` — responsive screens and reusable UI.
-- `lib/` — Drizzle/PGlite adapter, auth, authorization-aware event queries, ticket issuance, server-side fee math, gateway calls, and camera/share adapters.
-- `db/schema.sql` — schema, indexes and RLS. The local seed is in `db/seed.sql`.
-- `public/` — local cover images, PWA manifest, service worker and offline ticket screen.
-- `tests/` — fee arithmetic, webhook signature validation, duplicate capture and concurrent inventory tests.
-
-## Supabase and Razorpay test deployment
-
-1. Copy `.env.example` to `.env.local`, set `DEMO_MODE=false`, and set `APP_URL` to the exact app origin. For the default local command use `http://127.0.0.1:3100`.
-2. Run `db/schema.sql` in the Supabase SQL editor. Set `DATABASE_URL` to the Postgres pooler connection string with TLS. RLS uses default-deny for client roles. Authorization is enforced in server routes, which use the database connection. Keep it private. For the first administrator, sign in once, then set `users.role` to `admin` by the verified user’s UUID in SQL.
-3. Enable Supabase email and Google Auth, and allow `APP_URL/auth/callback`. Supabase sends a magic link with the default email template. A template containing the token enables code entry. Create a public `event-covers` bucket with a 3 MB size limit and JPEG, PNG, and WebP types.
-4. Set Razorpay **test-mode** keys, enable automatic capture and set up Route with a test linked account. The host pays the signup fee, completes KYC/bank setup via Razorpay, and submits the linked account ID for operator verification in the admin panel.
-5. Configure `/api/webhook` on a public test deployment for `payment.captured`, `transfer.processed`, `transfer.failed`, `refund.processed`, and `refund.failed`. Use an independent webhook secret. Checkout success is displayed as pending until a signed capture is processed.
-6. Deploy to Vercel using the Next.js preset and the same environment variables. Do not expose the local demo database or its built-in admin persona on a public deployment.
-
-## Environment variables
+### Environment Variables Reference
 
 | Variable | Purpose |
 | --- | --- |
-| `DEMO_MODE` | Set false for real accounts and hosted PostgreSQL. |
-| `APP_URL` | Exact canonical app origin for auth, browser origin checks, email and Open Graph metadata. |
-| `DATABASE_URL` | Server-only Supabase PostgreSQL connection. |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase Auth configuration. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only key for event image uploads. |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Razorpay test API keys. Only the key ID is returned to Checkout. |
-| `RAZORPAY_WEBHOOK_SECRET` | HMAC secret for raw webhook bodies. |
-| `TICKET_SECRET` | Long random secret for ticket signatures. Rotation invalidates existing QR codes. |
-| `RESEND_API_KEY`, `TICKET_FROM_EMAIL` | Optional confirmation email delivery with a verified sender. |
+| `DEMO_MODE` | `true` for local PGlite sandbox; `false` in production. |
+| `APP_URL` | Canonical origin (`http://127.0.0.1:3100` locally) for CSRF origin checks and OAuth callbacks. |
+| `DATABASE_URL` | PostgreSQL / Supabase connection string. |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase client publishable/anon key. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only key for Storage uploads and server operations. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Razorpay API credentials (only `KEY_ID` is exposed to Checkout). |
+| `RAZORPAY_WEBHOOK_SECRET` | Secret for HMAC-SHA256 webhook signature verification. |
+| `TICKET_SECRET` | Secret for HMAC-SHA256 signing of `AH1` QR ticket payloads. |
+| `RESEND_API_KEY`, `TICKET_FROM_EMAIL` | Optional Resend credentials for ticket confirmation emails. |
 
-Money is stored as integer paise. The fee row seeds ₹499, 5% commission, and a configurable 2.36% gateway estimate. Checkout displays the total including the estimate. The order captures the pricing snapshot. Local seed covers are bundled from Unsplash.
+---
 
-## How to wrap this with Capacitor and publish to Play Store / App Store
+## Project Structure
 
-Deploy the Next.js server, including auth and webhooks, to a public HTTPS origin. Capacitor cannot bundle the Next.js server as static assets. Package a web client that talks to that origin, keeping the existing API and validation on the server. Replace the camera and share adapters with Capacitor plugins. Add native OAuth return links, test Razorpay’s supported native or system-browser checkout flow, and use secure device storage for saved tickets. Push is not currently implemented.
-
-Set distinct Android and iOS app IDs, provide native icons and privacy text for camera access, and test the approved auth, ticket, and payment flows on real devices. Build and sign the Android App Bundle with Android Studio and the iOS archive with Xcode. Submit to the Play Console and App Store Connect with privacy and data declarations, review credentials, and screening instructions.
-
-## Current limits
-
-- A real Razorpay capture, linked-account settlement, refund, Supabase Auth, image upload, and email delivery require external credentials and a public webhook endpoint for integration testing.
-- KYC and bank verification are performed in Razorpay, with manual admin approval. The app does not collect banking documents.
-- Uncertain Razorpay order/refund submissions require reconciliation rather than issuing potentially duplicate requests. Open paid orders reserve inventory until reconciled. There is no automated expiry or gateway reconciliation worker.
-- Editing an event after ticket activity starts is intentionally restricted. Financial dashboard totals are before refunds. Actual payment gateway charges are not reconciled against the configured pass-through estimate.
-- Offline tickets are opt-in and stored on the current device. They can be stale until the device reconnects. Check-in always requires a live connection.
-- Native builds, app store submission, Vercel deployment, and production operational/legal review are outside this local build.
+- `app/` — App Router pages (`admin/*`, `account/*`, `events/*`, `clubs/*`, `host/*`, `club/*`, `promoter/*`, `auth/*`) and API Route Handlers (`app/api/*`).
+- `components/` — UI primitives (`components/ui/*`), shells (`components/layout/*`), shared cards/scanner (`components/shared/*`), and domain clients (`components/admin/*`, etc.).
+- `lib/` — DB adapter (`db.ts`), auth/RBAC (`auth.ts`), discovery & privacy queries (`events.ts`), paise checkout & Razorpay lifecycle (`payments.ts`), QR signing & check-in (`qr.ts`), `.ics` export (`ics.ts`), and domain types/formatters (`types.ts`).
+- `db/` — `schema.sql` (21 tables + RLS + indexes) and `seed.sql` (Mumbai venues, events, users, tickets).
+- `tests/` — Automated Node test suite (`tests/core.test.ts`).
+- `ARCHITECTURE.md` — Deep dive on RLS, private-address isolation, payment idempotency, and QR security.
