@@ -18,10 +18,10 @@ export function Card({
     <div
       data-slot="card"
       className={cn(
-        'rounded-[var(--radius-lg)] border border-[var(--border)] transition-all duration-200',
+        'rounded-[var(--radius-card)] border border-[var(--border-bright)] transition-transform duration-150',
         raised ? 'bg-[var(--bg-raised)]' : 'bg-[var(--bg-elevated)]',
-        interactive && 'hover:-translate-y-0.5 hover:border-[var(--border-bright)]',
-        glowOnHover && 'hover:border-[color-mix(in_oklch,var(--accent)_55%,var(--border-bright))] hover:shadow-[var(--glow-sm)]',
+        interactive && 'active:translate-y-[-2px] hover:-translate-y-0.5 hover:border-[var(--fg)]',
+        glowOnHover && 'hover:shadow-[var(--shadow-flyer)]',
         className
       )}
       {...props}
@@ -38,7 +38,7 @@ export function Panel({
     <div
       data-slot="panel"
       className={cn(
-        'rounded-[var(--radius-md)] border border-[var(--border)] p-5',
+        'rounded-[var(--radius-card)] border border-[var(--border)] p-4 sm:p-5',
         raised ? 'bg-[var(--bg-raised)]' : 'bg-[var(--bg-elevated)]',
         className
       )}
@@ -51,7 +51,7 @@ export function CardHeader({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       data-slot="card-header"
-      className={cn('flex flex-col gap-1.5 p-5 pb-0', className)}
+      className={cn('flex flex-col gap-1.5 p-4 pb-0 sm:p-5 sm:pb-0', className)}
       {...props}
     />
   )
@@ -61,7 +61,7 @@ export function CardTitle({ className, ...props }: ComponentProps<'h3'>) {
   return (
     <h3
       data-slot="card-title"
-      className={cn('font-display text-lg font-semibold leading-snug text-[var(--fg)]', className)}
+      className={cn('font-poster text-xl text-[var(--fg)]', className)}
       {...props}
     />
   )
@@ -81,7 +81,7 @@ export function CardContent({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       data-slot="card-content"
-      className={cn('p-5', className)}
+      className={cn('p-4 sm:p-5', className)}
       {...props}
     />
   )
@@ -91,7 +91,7 @@ export function CardFooter({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       data-slot="card-footer"
-      className={cn('flex items-center justify-between gap-3 border-t border-[var(--border)] px-5 py-3.5', className)}
+      className={cn('flex items-center justify-between gap-3 border-t border-[var(--border)] px-4 py-3 sm:px-5', className)}
       {...props}
     />
   )

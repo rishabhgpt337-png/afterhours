@@ -18,7 +18,7 @@ export function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-[oklch(0_0_0/0.76)] transition-opacity duration-150',
+        'fixed inset-0 z-50 bg-black/80 transition-opacity duration-150',
         className
       )}
       {...props}
@@ -42,18 +42,25 @@ export function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid max-h-[90dvh] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-[var(--radius-lg)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-6 text-[var(--fg)] shadow-[0_24px_64px_oklch(0_0_0/0.75)] outline-none',
+          /* Mobile: bottom sheet! Desktop sm+: crisp risograph dialog */
+          'fixed z-50 grid max-h-[88dvh] gap-4 overflow-y-auto border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-5 text-[var(--fg)] outline-none',
+          'inset-x-0 bottom-0 w-full rounded-t-[14px] pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-8px_0_rgba(0,0,0,0.65)] ah-sheet-enter',
+          'sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100vw-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--radius-card)] sm:p-6 sm:shadow-[var(--shadow-flyer)] sm:animate-none',
           className
         )}
         {...props}
       >
+        <div
+          aria-hidden="true"
+          className="mx-auto -mt-1 mb-0.5 h-1.5 w-12 rounded-full bg-[var(--fg-muted)]/60 sm:hidden"
+        />
         {children}
         {showClose ? (
           <DialogPrimitive.Close
             aria-label="Close dialog"
-            className="absolute top-3 right-3 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--fg)]"
+            className="absolute top-3 right-3 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-card)] text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--fg)]"
           >
-            <X aria-hidden="true" className="size-4" />
+            <X aria-hidden="true" className="size-5" />
           </DialogPrimitive.Close>
         ) : null}
       </DialogPrimitive.Content>
@@ -88,7 +95,7 @@ export function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('font-display text-lg font-semibold leading-snug text-[var(--fg)]', className)}
+      className={cn('font-poster text-2xl text-[var(--fg)]', className)}
       {...props}
     />
   )

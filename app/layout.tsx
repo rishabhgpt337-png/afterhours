@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { DM_Sans, JetBrains_Mono, Space_Grotesk } from 'next/font/google'
+import { Anek_Latin, Anton, JetBrains_Mono, Rubik_Glitch } from 'next/font/google'
 import { AppProviders } from '@/components/providers'
 import { AppChrome } from '@/components/layout/AppChrome'
 import type { HeaderNotification, HeaderUser } from '@/components/layout/SiteHeader'
@@ -8,14 +8,21 @@ import { database, demo as isDemoMode } from '@/lib/db'
 import type { NotificationItem } from '@/lib/types'
 import './globals.css'
 
-const spaceGrotesk = Space_Grotesk({
+const anton = Anton({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+  weight: '400',
   variable: '--font-display',
   display: 'swap',
 })
 
-const dmSans = DM_Sans({
+const rubikGlitch = Rubik_Glitch({
+  subsets: ['latin'],
+  weight: '400',
+  variable: '--font-glitch',
+  display: 'swap',
+})
+
+const anekLatin = Anek_Latin({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-sans',
@@ -24,7 +31,7 @@ const dmSans = DM_Sans({
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
-  weight: ['400', '500', '600'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-mono',
   display: 'swap',
 })
@@ -36,11 +43,11 @@ const baseUrl =
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   title: {
-    default: 'Afterhours — Mumbai Nightlife, Clubs, House Parties & Tickets',
-    template: '%s · Afterhours Mumbai',
+    default: 'afterhours — Mumbai Nightlife, Club Flyers, House Parties & QR Passes',
+    template: '%s · afterhours Mumbai',
   },
   description:
-    'Discover Mumbai club nights, VIP tables, vetted house parties, rooftop sundowners, and live DJ sets with instant QR ticketing.',
+    'Bootleg Mumbai nightlife discovery & instant QR ticketing. Club nights, VIP tables, vetted Bandra & Worli house parties, and warehouse techno.',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: '/icon-192.png',
@@ -48,9 +55,10 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#0a0a0a',
+  themeColor: '#0A0A0B',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -91,9 +99,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html
       lang="en"
-      className={`${spaceGrotesk.variable} ${dmSans.variable} ${jetbrainsMono.variable} dark`}
+      className={`${anton.variable} ${rubikGlitch.variable} ${anekLatin.variable} ${jetbrainsMono.variable} dark`}
     >
-      <body className="min-h-screen bg-[var(--bg)] font-sans text-[var(--fg)] antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--fg)]">
+      <body className="min-h-screen bg-[var(--bg)] font-sans text-base text-[var(--fg)] antialiased selection:bg-[var(--orange)] selection:text-[var(--ink)]">
+        <div aria-hidden="true" className="ah-grain" />
         <AppProviders>
           <AppChrome
             demoMode={isDemoMode}

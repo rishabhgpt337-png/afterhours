@@ -35,20 +35,17 @@ export function Select({
   const helperId = `${selectId}-helper`
   const errorId = `${selectId}-error`
 
-  const describedBy = [
-    ariaDescribedBy,
-    helper ? helperId : null,
-    error ? errorId : null,
-  ]
-    .filter(Boolean)
-    .join(' ') || undefined
+  const describedBy =
+    [ariaDescribedBy, helper ? helperId : null, error ? errorId : null]
+      .filter(Boolean)
+      .join(' ') || undefined
 
   return (
     <div className={cn('grid gap-1.5', containerClassName)}>
       {label ? (
-        <label htmlFor={selectId} className="text-sm font-medium text-[var(--fg)]">
+        <label htmlFor={selectId} className="text-sm font-semibold text-[var(--fg)]">
           {label}
-          {props.required ? <span className="ml-1 text-[var(--accent)]" aria-hidden="true">*</span> : null}
+          {props.required ? <span className="ml-1 text-[var(--orange)]" aria-hidden="true">*</span> : null}
         </label>
       ) : null}
       <div className="relative">
@@ -58,10 +55,10 @@ export function Select({
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           className={cn(
-            'min-h-[44px] w-full appearance-none rounded-[var(--radius-sm)] border bg-[var(--bg-elevated)] py-2 pr-10 pl-3.5 text-sm text-[var(--fg)] transition-colors duration-150 disabled:opacity-50',
+            'min-h-[48px] w-full appearance-none rounded-[var(--radius-card)] border bg-[var(--bg-elevated)] py-2.5 pr-10 pl-3.5 text-base text-[var(--fg)] transition-colors duration-150 disabled:opacity-50',
             error
               ? 'border-[var(--destructive)] focus-visible:outline-[var(--destructive)]'
-              : 'border-[var(--border-bright)] hover:border-[var(--fg-subtle)] focus-visible:border-[var(--accent)]',
+              : 'border-[var(--border-bright)] hover:border-[var(--fg-muted)] focus-visible:border-[var(--orange)]',
             className
           )}
           {...props}
@@ -85,7 +82,7 @@ export function Select({
         />
       </div>
       {error ? (
-        <p id={errorId} role="alert" className="text-xs text-[oklch(0.82_0.16_25)]">
+        <p id={errorId} role="alert" className="text-sm text-[#FF8CA0]">
           {error}
         </p>
       ) : helper ? (

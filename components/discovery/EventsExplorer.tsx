@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useQuery } from '@tanstack/react-query'
-import { Calendar, Search, SlidersHorizontal, X } from 'lucide-react'
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { Calendar, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react'
+import { triggerHaptic } from '@/lib/haptics'
 import {
   EVENT_CATEGORIES,
   EVENT_CATEGORY_LABELS,
@@ -16,8 +17,6 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
-import { Pagination } from '@/components/ui/pagination'
-import { Select } from '@/components/ui/select'
 import {
   Sheet,
   SheetContent,
@@ -29,6 +28,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/components/ui/toast'
 import { EventCard } from '@/components/shared/EventCard'
+import { StickerBadge } from '@/components/shared/FlyerPrimitives'
 
 export interface ExplorerFiltersState {
   q: string
@@ -60,33 +60,33 @@ const DATE_OPTIONS = [
   { value: 'all', label: 'Any date' },
   { value: 'today', label: 'Tonight' },
   { value: 'tomorrow', label: 'Tomorrow' },
-  { value: 'weekend', label: 'This weekend' },
-  { value: 'week', label: 'Next 7 days' },
-  { value: 'custom', label: 'Custom range' },
-]
+  { value: 'weekend', label: 'Weekend' },
+  { value: 'week', label: 'Next 7d' },
+  { value: 'custom', label: 'Custom' },
+] as const
 
 const PRICE_OPTIONS = [
   { value: 'all', label: 'Any price' },
-  { value: 'free', label: 'Free entry' },
-  { value: 'under_1000', label: 'Under ₹1,000' },
-  { value: '1000_2500', label: '₹1,000 – ₹2,500' },
-  { value: '2500_plus', label: '₹2,500+' },
-]
+  { value: 'free', label: 'Free' },
+  { value: 'under_1000', label: 'Under ₹1k' },
+  { value: '1000_2500', label: '₹1k–₹2.5k' },
+  { value: '2500_plus', label: '₹2.5k+' },
+] as const
 
 const SORT_OPTIONS = [
   { value: 'soonest', label: 'Soonest first' },
   { value: 'popular', label: 'Most popular' },
-  { value: 'price_asc', label: 'Price: Low to high' },
-  { value: 'price_desc', label: 'Price: High to low' },
-]
+  { value: 'price_asc', label: 'Price: Low → High' },
+  { value: 'price_desc', label: 'Price: High → Low' },
+] as const
 
 const AGE_OPTIONS = [
   { value: 'all', label: 'All ages' },
   { value: '18', label: '18+' },
-  { value: '21', label: '21+ only' },
-]
+  { value: '21', label: '21+' },
+] as const
 
-function buildQueryString(f: ExplorerFiltersState): string {
+function buildQueryString(f: Omit<ExplorerFiltersState, 'page'>): string {
   const qs = new URLSearchParams()
   if (f.q.trim()) qs.set('q', f.q.trim())
   if (f.area !== 'all') qs.set('area', f.area)
@@ -100,7 +100,6 @@ function buildQueryString(f: ExplorerFiltersState): string {
   if (f.category !== 'all') qs.set('category', f.category)
   if (f.age !== 'all') qs.set('age', f.age)
   if (f.sort !== 'soonest') qs.set('sort', f.sort)
-  if (f.page > 1) qs.set('page', String(f.page))
   return qs.toString()
 }
 
@@ -118,8 +117,8 @@ export function EventsExplorer({
   const [searchInput, setSearchInput] = useState(initialFilters.q)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => new Set(initialFavoriteIds))
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
 
-  // Sync if user navigates via header search/area or genre link
   useEffect(() => {
     const spQ = searchParams.get('q') || ''
     const spArea = searchParams.get('area') || 'all'
@@ -131,7 +130,6 @@ export function EventsExplorer({
     const spCategory = searchParams.get('category') || 'all'
     const spAge = (searchParams.get('age') || 'all') as ExplorerFiltersState['age']
     const spSort = (searchParams.get('sort') || 'soonest') as ExplorerFiltersState['sort']
-    const spPage = Math.max(1, Number(searchParams.get('page') || '1') || 1)
 
     setSearchInput(spQ)
     setFilters({
@@ -145,11 +143,10 @@ export function EventsExplorer({
       category: spCategory,
       age: spAge,
       sort: spSort,
-      page: spPage,
+      page: 1,
     })
   }, [searchParams])
 
-  // Debounce text search into filters + URL
   useEffect(() => {
     const timer = setTimeout(() => {
       if (searchInput === filters.q) return
@@ -157,15 +154,16 @@ export function EventsExplorer({
       setFilters(next)
       const qs = buildQueryString(next)
       router.replace(qs ? `/events?${qs}` : '/events', { scroll: false })
-    }, 300)
+    }, 280)
     return () => clearTimeout(timer)
   }, [searchInput, filters, router])
 
   function applyFilters(patch: Partial<ExplorerFiltersState>) {
+    triggerHaptic('tap')
     const next: ExplorerFiltersState = {
       ...filters,
       ...patch,
-      page: patch.page ?? 1,
+      page: 1,
     }
     setFilters(next)
     const qs = buildQueryString(next)
@@ -173,6 +171,7 @@ export function EventsExplorer({
   }
 
   function resetAllFilters() {
+    triggerHaptic('tap')
     setSearchInput('')
     const empty: ExplorerFiltersState = {
       q: '',
@@ -194,11 +193,20 @@ export function EventsExplorer({
   const queryKeyString = useMemo(() => buildQueryString(filters), [filters])
   const initialKeyString = useMemo(() => buildQueryString(initialFilters), [initialFilters])
 
-  const { data, isFetching } = useQuery({
-    queryKey: ['discover-events', queryKeyString],
-    queryFn: async () => {
+  const {
+    data,
+    isLoading,
+    isFetching,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: ['discover-events-infinite', queryKeyString],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => {
       const qs = new URLSearchParams(queryKeyString)
       qs.set('limit', String(initialData.pageSize))
+      qs.set('page', String(pageParam))
       const res = await fetch(`/api/events?${qs.toString()}`)
       if (!res.ok) throw new Error('Failed to load events')
       return (await res.json()) as {
@@ -208,14 +216,40 @@ export function EventsExplorer({
         pageSize: number
       }
     },
-    initialData: queryKeyString === initialKeyString ? initialData : undefined,
-    placeholderData: (prev) => prev,
+    getNextPageParam: (lastPage) => {
+      const loaded = lastPage.page * lastPage.pageSize
+      return loaded < lastPage.total ? lastPage.page + 1 : undefined
+    },
+    initialData:
+      queryKeyString === initialKeyString
+        ? {
+            pages: [initialData],
+            pageParams: [1],
+          }
+        : undefined,
   })
 
-  const events = data?.events ?? []
-  const total = data?.total ?? 0
-  const pageSize = data?.pageSize ?? initialData.pageSize
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const events = useMemo(
+    () => data?.pages.flatMap((p) => p.events) ?? [],
+    [data]
+  )
+  const total = data?.pages[0]?.total ?? 0
+
+  // Infinite scroll IntersectionObserver
+  useEffect(() => {
+    const node = sentinelRef.current
+    if (!node || !hasNextPage || isFetchingNextPage) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void fetchNextPage()
+        }
+      },
+      { rootMargin: '260px' }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
   async function handleToggleFavorite(eventId: string, nextValue: boolean) {
     if (!isSignedIn) {
@@ -236,7 +270,7 @@ export function EventsExplorer({
       })
       if (!res.ok) throw new Error('Favorite failed')
       toast({
-        title: nextValue ? 'Saved to favorites' : 'Removed from favorites',
+        title: nextValue ? 'Saved to favorites' : 'Removed from saved',
         variant: 'success',
       })
     } catch {
@@ -246,7 +280,7 @@ export function EventsExplorer({
         else next.add(eventId)
         return next
       })
-      toast({ title: 'Could not update favorite', variant: 'destructive' })
+      toast({ title: 'Could not update saved flyer', variant: 'destructive' })
     }
   }
 
@@ -255,7 +289,7 @@ export function EventsExplorer({
     if (filters.q.trim()) {
       chips.push({
         key: 'q',
-        label: `Search: "${filters.q.trim()}"`,
+        label: `"${filters.q.trim()}"`,
         onRemove: () => {
           setSearchInput('')
           applyFilters({ q: '' })
@@ -273,7 +307,7 @@ export function EventsExplorer({
       const found = DATE_OPTIONS.find((d) => d.value === filters.date)
       const label =
         filters.date === 'custom'
-          ? `Dates: ${filters.from || '...'} to ${filters.to || '...'}`
+          ? `${filters.from || '...'} → ${filters.to || '...'}`
           : found?.label || filters.date
       chips.push({
         key: 'date',
@@ -310,300 +344,434 @@ export function EventsExplorer({
         onRemove: () => applyFilters({ age: 'all' }),
       })
     }
+    if (filters.sort !== 'soonest') {
+      const found = SORT_OPTIONS.find((s) => s.value === filters.sort)
+      chips.push({
+        key: 'sort',
+        label: found?.label || filters.sort,
+        onRemove: () => applyFilters({ sort: 'soonest' }),
+      })
+    }
     return chips
   }, [filters])
 
-  const filterControls = (
-    <div className="grid gap-4">
-      <Select
-        label="Mumbai neighbourhood"
-        value={filters.area}
-        onChange={(e) => applyFilters({ area: e.target.value })}
-        options={[
-          { value: 'all', label: 'All neighbourhoods' },
-          ...MUMBAI_AREAS.map((a) => ({ value: a, label: a })),
-        ]}
-      />
-
-      <Select
-        label="When"
-        value={filters.date}
-        onChange={(e) =>
-          applyFilters({ date: e.target.value as ExplorerFiltersState['date'] })
-        }
-        options={DATE_OPTIONS}
-      />
-
-      {filters.date === 'custom' ? (
-        <div className="grid grid-cols-2 gap-2">
-          <Input
-            label="From"
-            type="date"
-            value={filters.from}
-            onChange={(e) => applyFilters({ from: e.target.value })}
-          />
-          <Input
-            label="To"
-            type="date"
-            value={filters.to}
-            onChange={(e) => applyFilters({ to: e.target.value })}
-          />
-        </div>
-      ) : null}
-
-      <Select
-        label="Category"
-        value={filters.category}
-        onChange={(e) => applyFilters({ category: e.target.value })}
-        options={[
-          { value: 'all', label: 'All categories' },
-          ...EVENT_CATEGORIES.map((c) => ({
-            value: c,
-            label: EVENT_CATEGORY_LABELS[c],
-          })),
-        ]}
-      />
-
-      <Select
-        label="Music genre"
-        value={filters.genre}
-        onChange={(e) => applyFilters({ genre: e.target.value })}
-        options={[
-          { value: 'all', label: 'All genres' },
-          ...MUSIC_GENRES.map((g) => ({ value: g, label: g })),
-        ]}
-      />
-
-      <Select
-        label="Entry price"
-        value={filters.price}
-        onChange={(e) =>
-          applyFilters({ price: e.target.value as ExplorerFiltersState['price'] })
-        }
-        options={PRICE_OPTIONS}
-      />
-
-      <Select
-        label="Age requirement"
-        value={filters.age}
-        onChange={(e) => applyFilters({ age: e.target.value as ExplorerFiltersState['age'] })}
-        options={AGE_OPTIONS}
-      />
-    </div>
-  )
-
   return (
-    <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      {/* Page header */}
-      <div className="flex flex-col gap-4 border-b border-[var(--border)] pb-8 md:flex-row md:items-end md:justify-between">
-        <div className="space-y-2">
-          <h1 className="font-display text-3xl font-bold tracking-[-0.025em] text-[var(--fg)] sm:text-5xl">
-            Mumbai events calendar
-          </h1>
-          <p className="max-w-2xl text-sm text-[var(--fg-muted)] sm:text-base">
-            Club nights, rooftop sundowners, music festivals, and vetted house parties across the
-            city. Private addresses remain hidden until host approval.
-          </p>
+    <main className="mx-auto max-w-7xl pb-12">
+      {/* Header Poster Block */}
+      <div className="px-4 pt-5 pb-3 sm:px-6 lg:px-8">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <StickerBadge tone="acid" tilt="-1deg" className="mb-1.5">
+              MUMBAI SCHEDULE
+            </StickerBadge>
+            <h1 className="font-poster text-4xl text-[var(--fg)] sm:text-5xl">
+              DISCOVER FLYERS
+            </h1>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="w-48">
-            <Select
-              aria-label="Sort events"
-              value={filters.sort}
-              onChange={(e) =>
-                applyFilters({ sort: e.target.value as ExplorerFiltersState['sort'] })
-              }
-              options={SORT_OPTIONS}
+        {/* Search + Quick Date Rail */}
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[var(--fg-muted)]"
             />
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search DJs, Bandra, Kitty Su, techno..."
+              aria-label="Search Mumbai events"
+              className="min-h-[48px] w-full rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] pr-10 pl-10 text-base text-[var(--fg)] placeholder:text-[var(--fg-muted)]/60 focus:border-[var(--orange)]"
+            />
+            {searchInput ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchInput('')
+                  applyFilters({ q: '' })
+                }}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-1 inline-flex min-h-[44px] min-w-[44px] -translate-y-1/2 items-center justify-center text-[var(--fg-muted)] hover:text-[var(--fg)]"
+              >
+                <X aria-hidden="true" className="size-4" />
+              </button>
+            ) : null}
+          </div>
+
+          <div className="flex gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            {(['all', 'today', 'tomorrow', 'weekend'] as const).map((d) => {
+              const label =
+                d === 'all' ? 'All' : d === 'today' ? 'Tonight' : d === 'tomorrow' ? 'Tomorrow' : 'Weekend'
+              const active = filters.date === d
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => applyFilters({ date: d, from: '', to: '' })}
+                  className={cn(
+                    'min-h-[44px] shrink-0 rounded-[var(--radius-card)] border-2 px-3.5 font-mono text-xs font-bold uppercase transition-colors',
+                    active
+                      ? 'border-[var(--ink)] bg-[var(--orange)] text-[var(--ink)] shadow-[3px_3px_0_#000]'
+                      : 'border-[var(--border-bright)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                  )}
+                >
+                  {label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Sticky Count + Filter Bottom Sheet Trigger + Dismissible Active Chips */}
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-30 border-y border-[var(--line)] bg-[#0A0A0B]/95 backdrop-blur-md sm:top-[calc(4rem+env(safe-area-inset-top))]">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2">
+            <span className="num rounded-[4px] bg-[var(--acid)] px-2 py-0.5 text-xs font-extrabold text-[var(--ink)]">
+              {total}
+            </span>
+            <span className="font-mono text-xs font-bold tracking-wide text-[var(--fg)] uppercase">
+              {total === 1 ? 'Flyer' : 'Flyers'}
+            </span>
+            {isFetching && !isFetchingNextPage ? (
+              <span className="font-mono text-[11px] text-[var(--orange)] uppercase">
+                Updating...
+              </span>
+            ) : null}
           </div>
 
           <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
             <SheetTrigger asChild>
-              <Button variant="outline" className="lg:hidden">
+              <button
+                type="button"
+                onClick={() => triggerHaptic('tap')}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--paper)] px-3.5 font-mono text-xs font-extrabold text-[var(--ink)] uppercase shadow-[3px_3px_0_#FF5B1F]"
+              >
                 <SlidersHorizontal aria-hidden="true" className="size-4" />
-                <span>Filters</span>
+                <span>Filter</span>
                 {activeChips.length > 0 ? (
-                  <span className="num inline-flex size-5 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-semibold text-[var(--fg)]">
+                  <span className="num inline-flex size-5 items-center justify-center rounded-full bg-[var(--orange)] text-[11px] text-[var(--ink)]">
                     {activeChips.length}
                   </span>
                 ) : null}
-              </Button>
+              </button>
             </SheetTrigger>
-            <SheetContent side="right">
+
+            <SheetContent side="bottom">
               <SheetHeader>
-                <SheetTitle>Filter Mumbai events</SheetTitle>
+                <SheetTitle>Filter Flyers</SheetTitle>
                 <SheetDescription>
-                  Narrow by neighbourhood, night, genre, or ticket price.
+                  Dial in hood, day, budget, genre, and room type.
                 </SheetDescription>
               </SheetHeader>
-              <div className="mt-2 flex-1 overflow-y-auto pb-6">{filterControls}</div>
-              <div className="flex gap-2 border-t border-[var(--border)] pt-4">
-                <Button variant="outline" fullWidth onClick={resetAllFilters}>
-                  Reset
+
+              <div className="grid max-h-[60dvh] gap-5 overflow-y-auto pr-1">
+                {/* Area */}
+                <div className="space-y-2">
+                  <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                    Mumbai Hood
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {['all', ...MUMBAI_AREAS].map((area) => {
+                      const active = filters.area === area
+                      return (
+                        <button
+                          key={area}
+                          type="button"
+                          onClick={() => applyFilters({ area })}
+                          className={cn(
+                            'min-h-[44px] rounded-[var(--radius-card)] border px-3 text-sm font-semibold',
+                            active
+                              ? 'border-[var(--ink)] bg-[var(--acid)] text-[var(--ink)]'
+                              : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg)]'
+                          )}
+                        >
+                          {area === 'all' ? 'All Mumbai' : area}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Day */}
+                <div className="space-y-2">
+                  <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                    When
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {DATE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => applyFilters({ date: opt.value })}
+                        className={cn(
+                          'min-h-[44px] rounded-[var(--radius-card)] border px-2 text-xs font-bold uppercase',
+                          filters.date === opt.value
+                            ? 'border-[var(--ink)] bg-[var(--orange)] text-[var(--ink)]'
+                            : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg)]'
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  {filters.date === 'custom' ? (
+                    <div className="grid grid-cols-2 gap-2 pt-2">
+                      <Input
+                        type="date"
+                        label="From"
+                        value={filters.from}
+                        onChange={(e) => applyFilters({ from: e.target.value })}
+                      />
+                      <Input
+                        type="date"
+                        label="To"
+                        value={filters.to}
+                        onChange={(e) => applyFilters({ to: e.target.value })}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* Price */}
+                <div className="space-y-2">
+                  <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                    Budget
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {PRICE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => applyFilters({ price: opt.value })}
+                        className={cn(
+                          'min-h-[44px] rounded-[var(--radius-card)] border px-3 text-sm font-semibold',
+                          filters.price === opt.value
+                            ? 'border-[var(--ink)] bg-[var(--acid)] text-[var(--ink)]'
+                            : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg)]'
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Genre */}
+                <div className="space-y-2">
+                  <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                    Sound / Genre
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {['all', ...MUSIC_GENRES].map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => applyFilters({ genre: g })}
+                        className={cn(
+                          'min-h-[44px] rounded-[var(--radius-card)] border px-3 text-sm font-semibold',
+                          filters.genre === g
+                            ? 'border-[var(--ink)] bg-[var(--orange)] text-[var(--ink)]'
+                            : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg)]'
+                        )}
+                      >
+                        {g === 'all' ? 'All sounds' : g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Category */}
+                <div className="space-y-2">
+                  <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                    Format
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => applyFilters({ category: 'all' })}
+                      className={cn(
+                        'min-h-[44px] rounded-[var(--radius-card)] border px-3 text-sm font-semibold',
+                        filters.category === 'all'
+                          ? 'border-[var(--ink)] bg-[var(--acid)] text-[var(--ink)]'
+                          : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg)]'
+                      )}
+                    >
+                      All formats
+                    </button>
+                    {EVENT_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => applyFilters({ category: cat })}
+                        className={cn(
+                          'min-h-[44px] rounded-[var(--radius-card)] border px-3 text-sm font-semibold',
+                          filters.category === cat
+                            ? 'border-[var(--ink)] bg-[var(--acid)] text-[var(--ink)]'
+                            : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg)]'
+                        )}
+                      >
+                        {EVENT_CATEGORY_LABELS[cat]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Age + Sort */}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                      Age Gate
+                    </p>
+                    <div className="flex gap-2">
+                      {AGE_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => applyFilters({ age: opt.value })}
+                          className={cn(
+                            'min-h-[44px] flex-1 rounded-[var(--radius-card)] border px-2 text-xs font-bold uppercase',
+                            filters.age === opt.value
+                              ? 'border-[var(--ink)] bg-[var(--orange)] text-[var(--ink)]'
+                              : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg)]'
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                      Sort By
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {SORT_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => applyFilters({ sort: opt.value })}
+                          className={cn(
+                            'min-h-[44px] rounded-[var(--radius-card)] border px-2 text-xs font-bold',
+                            filters.sort === opt.value
+                              ? 'border-[var(--ink)] bg-[var(--acid)] text-[var(--ink)]'
+                              : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg)]'
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex gap-2 border-t border-[var(--line)] pt-3">
+                <Button variant="outline" onClick={resetAllFilters} className="min-w-[100px]">
+                  Clear all
                 </Button>
-                <Button variant="primary" fullWidth onClick={() => setSheetOpen(false)}>
-                  Show {total}
+                <Button
+                  variant="primary"
+                  fullWidth
+                  onClick={() => {
+                    triggerHaptic('tap')
+                    setSheetOpen(false)
+                  }}
+                >
+                  Show {total} {total === 1 ? 'Flyer' : 'Flyers'}
                 </Button>
               </div>
             </SheetContent>
           </Sheet>
         </div>
-      </div>
 
-      {/* Top quick-genre & search bar */}
-      <div className="mt-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="relative flex-1 lg:max-w-md">
-          <Input
-            type="search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search DJ, venue, Bandra, techno..."
-            aria-label="Search events"
-            leadingIcon={<Search className="size-4" />}
-            trailingElement={
-              searchInput ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchInput('')
-                    applyFilters({ q: '' })
-                  }}
-                  aria-label="Clear search"
-                  className="inline-flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </button>
-              ) : null
-            }
-          />
-        </div>
-
-        {/* Genre quick pills */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => applyFilters({ genre: 'all' })}
-            className={cn(
-              'min-h-[38px] rounded-[var(--radius-full)] border px-3.5 text-xs font-medium transition-colors',
-              filters.genre === 'all'
-                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--fg)]'
-                : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:text-[var(--fg)]'
-            )}
-          >
-            All sounds
-          </button>
-          {MUSIC_GENRES.map((genre) => (
+        {/* Dismissible Active Filter Chips */}
+        {activeChips.length > 0 ? (
+          <div className="mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto px-4 pb-2.5 sm:px-6 lg:px-8">
+            {activeChips.map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={chip.onRemove}
+                aria-label={`Remove ${chip.label} filter`}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--acid)] bg-[var(--acid)]/15 px-3 font-mono text-xs font-bold text-[var(--acid)]"
+              >
+                <span>{chip.label}</span>
+                <X aria-hidden="true" className="size-3.5" />
+              </button>
+            ))}
             <button
-              key={genre}
               type="button"
-              onClick={() => applyFilters({ genre: filters.genre === genre ? 'all' : genre })}
-              className={cn(
-                'min-h-[38px] rounded-[var(--radius-full)] border px-3.5 text-xs font-medium transition-colors',
-                filters.genre === genre
-                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--fg)]'
-                  : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:border-[var(--border-bright)] hover:text-[var(--fg)]'
-              )}
+              onClick={resetAllFilters}
+              className="min-h-[36px] shrink-0 px-2 font-mono text-xs font-bold text-[var(--fg-muted)] underline"
             >
-              {genre}
+              Reset
             </button>
-          ))}
-        </div>
+          </div>
+        ) : null}
       </div>
 
-      {/* Main layout: Desktop filter sidebar + results */}
-      <div className="mt-8 grid gap-8 lg:grid-cols-[260px_1fr]">
-        <aside className="hidden lg:block">
-          <div className="sticky top-24 space-y-5 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-            <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-              <span className="font-display text-sm font-semibold text-[var(--fg)]">
-                Refine schedule
-              </span>
-              {activeChips.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="text-xs font-medium text-[var(--accent-glow)] hover:underline"
-                >
-                  Reset all
-                </button>
-              ) : null}
-            </div>
-            {filterControls}
+      {/* Results Grid */}
+      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
+        {isLoading ? (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-[340px] w-full" />
+            ))}
           </div>
-        </aside>
-
-        <div className="space-y-6">
-          {/* Live result count + active filter chips */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p aria-live="polite" className="num text-sm text-[var(--fg-muted)]">
-              {isFetching ? 'Updating Mumbai schedule...' : `Showing ${total} ${total === 1 ? 'event' : 'events'}`}
-            </p>
-
-            {activeChips.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-2">
-                {activeChips.map((chip) => (
-                  <button
-                    key={chip.key}
-                    type="button"
-                    onClick={chip.onRemove}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[var(--radius-full)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] px-3 text-xs font-medium text-[var(--fg)] transition-colors hover:border-[var(--accent)]"
-                  >
-                    <span>{chip.label}</span>
-                    <X aria-hidden="true" className="size-3.5 text-[var(--fg-muted)]" />
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="min-h-[34px] px-2 text-xs font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]"
-                >
-                  Clear all
-                </button>
-              </div>
-            ) : null}
-          </div>
-
-          {isFetching && events.length === 0 ? (
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <Skeleton key={i} className="h-[380px] rounded-[var(--radius-lg)]" />
+        ) : events.length > 0 ? (
+          <>
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {events.map((event, idx) => (
+                <EventCard
+                  key={event.id}
+                  event={event}
+                  tilt={idx % 2 === 0 ? 'a' : 'b'}
+                  isFavorited={favoriteIds.has(event.id)}
+                  onToggleFavorite={handleToggleFavorite}
+                />
               ))}
             </div>
-          ) : events.length > 0 ? (
-            <>
-              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {events.map((event) => (
-                  <EventCard
-                    key={event.id}
-                    event={event}
-                    href={`/events/${event.slug}`}
-                    isFavorited={favoriteIds.has(event.id)}
-                    onToggleFavorite={handleToggleFavorite}
-                  />
-                ))}
-              </div>
 
-              <Pagination
-                page={filters.page}
-                totalPages={totalPages}
-                onPageChange={(nextPage) => applyFilters({ page: nextPage })}
-                className="pt-4"
-              />
-            </>
-          ) : (
-            <EmptyState
-              icon={<Calendar className="size-6" />}
-              title="No Mumbai events match those filters"
-              description="Try widening your neighbourhood, date preset, or entry budget."
-              action={
-                <Button variant="primary" onClick={resetAllFilters}>
-                  Reset all filters
+            {/* Infinite scroll sentinel & manual load more */}
+            <div ref={sentinelRef} className="mt-8 flex flex-col items-center gap-3">
+              {isFetchingNextPage ? (
+                <div className="grid w-full gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                  <Skeleton className="h-[320px] w-full" />
+                  <Skeleton className="h-[320px] w-full hidden sm:block" />
+                </div>
+              ) : hasNextPage ? (
+                <Button
+                  variant="inverted"
+                  size="lg"
+                  onClick={() => void fetchNextPage()}
+                  className="w-full max-w-xs"
+                >
+                  <Sparkles aria-hidden="true" className="size-4" />
+                  <span>Load More Flyers ({total - events.length} left)</span>
                 </Button>
-              }
-            />
-          )}
-        </div>
+              ) : (
+                <p className="font-mono text-xs text-[var(--fg-muted)] uppercase">
+                  End of Mumbai flyers // {events.length} shown
+                </p>
+              )}
+            </div>
+          </>
+        ) : (
+          <EmptyState
+            icon={<Calendar className="size-5" />}
+            title="No flyers match these filters"
+            description="Clear one of your active tags or switch back to All Mumbai."
+            action={
+              <Button variant="primary" onClick={resetAllFilters}>
+                Reset All Filters
+              </Button>
+            }
+          />
+        )}
       </div>
     </main>
   )

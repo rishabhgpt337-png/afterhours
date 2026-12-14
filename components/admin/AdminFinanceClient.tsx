@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Check, RotateCcw, Search, SlidersHorizontal } from 'lucide-react'
+import { Check, MoreHorizontal, RotateCcw, Search, SlidersHorizontal } from 'lucide-react'
 import {
   Bar,
   BarChart,
@@ -18,6 +18,13 @@ import { Button } from '@/components/ui/button'
 import { Panel } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { StatCard, StatStrip } from '@/components/ui/stat-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
@@ -47,6 +54,8 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
   const [payoutFilter, setPayoutFilter] = useState<string>('all')
   const [orderQuery, setOrderQuery] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [activePayout, setActivePayout] = useState<AdminPayoutRow | null>(null)
+  const [activeOrder, setActiveOrder] = useState<AdminOrderRow | null>(null)
 
   const { stats, revenueMix, payouts, orders, config } = data
 
@@ -75,6 +84,7 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
         title: operation === 'approve' ? 'Payout released' : `Payout marked ${operation}`,
         variant: 'success',
       })
+      setActivePayout(null)
       router.refresh()
     } catch (err) {
       toast({
@@ -93,9 +103,10 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
       await postAdminAction({ action: 'refund-order', orderId })
       toast({
         title: 'Refund issued',
-        description: `Order ${orderId} refunded and inventory/payouts updated.`,
+        description: `Order ${orderId} refunded.`,
         variant: 'success',
       })
+      setActiveOrder(null)
       router.refresh()
     } catch (err) {
       toast({
@@ -110,18 +121,17 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
 
   return (
     <div className="space-y-6">
-      {/* Financial KPIs */}
       <StatStrip columns={4}>
         <StatCard
           bordered={false}
           lead
           label="Confirmed GMV"
           value={moneyAlways(stats.totalGmvPaise)}
-          delta={`${orders.filter((o) => o.status === 'confirmed').length} confirmed orders`}
+          delta={`${orders.filter((o) => o.status === 'confirmed').length} confirmed`}
         />
         <StatCard
           bordered={false}
-          label="Commission revenue"
+          label="Commission"
           value={moneyAlways(stats.platformRevenuePaise)}
           delta={`${(config.default_commission_bps / 100).toFixed(1)}% host / ${(config.club_commission_bps / 100).toFixed(1)}% club`}
           deltaTone="positive"
@@ -130,28 +140,25 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
           bordered={false}
           label="Club & host MRR"
           value={moneyAlways(stats.subscriptionMrrPaise)}
-          delta="Active recurring subscriptions"
+          delta="Recurring plans"
         />
         <StatCard
           bordered={false}
-          label="Gateway pass-through"
+          label="Gateway fee"
           value={moneyAlways(stats.gatewayPassThroughPaise)}
-          delta={`${(config.gateway_fee_bps / 100).toFixed(2)}% configured rate`}
+          delta={`${(config.gateway_fee_bps / 100).toFixed(2)}% rate`}
         />
       </StatStrip>
 
-      {/* Revenue Breakdown Chart + Fee Summary */}
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel className="lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-[var(--fg)]">Revenue breakdown</h2>
-              <p className="text-xs text-[var(--fg-muted)]">
-                Platform commission &amp; subscription revenue by source (INR)
-              </p>
+              <h2 className="font-poster text-xl text-[var(--fg)]">REVENUE BREAKDOWN</h2>
+              <p className="text-xs text-[var(--fg-muted)]">Commission &amp; subscriptions (INR)</p>
             </div>
             <Link href="/admin/settings">
-              <Button size="sm" variant="outline" className="min-h-[34px]">
+              <Button size="sm" variant="outline">
                 <SlidersHorizontal className="size-3.5" />
                 Edit rates
               </Button>
@@ -160,32 +167,32 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
           <div className="h-[200px] w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={revenueMix} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="#222222" vertical={false} />
+                <CartesianGrid stroke="rgba(255,255,255,0.1)" vertical={false} />
                 <XAxis
                   dataKey="source"
-                  tick={{ fill: '#888888', fontSize: 11 }}
-                  axisLine={{ stroke: '#2a2a2a' }}
+                  tick={{ fill: '#A9A39A', fontSize: 11 }}
+                  axisLine={{ stroke: 'rgba(255,255,255,0.14)' }}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fill: '#888888', fontSize: 11 }}
+                  tick={{ fill: '#A9A39A', fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
-                  width={56}
+                  width={54}
                   tickFormatter={(v) => `₹${Number(v).toLocaleString('en-IN')}`}
                 />
                 <Tooltip
                   cursor={{ fill: 'rgba(255,255,255,0.03)' }}
                   contentStyle={{
-                    backgroundColor: '#141414',
-                    border: '1px solid #2e2e2e',
-                    borderRadius: '8px',
+                    backgroundColor: '#131316',
+                    border: '1px solid rgba(255,255,255,0.24)',
+                    borderRadius: '6px',
                     fontSize: '12px',
-                    color: '#fafafa',
+                    color: '#F7F5F0',
                   }}
                   formatter={(val) => [`₹${Number(val ?? 0).toLocaleString('en-IN')}`, 'Revenue']}
                 />
-                <Bar dataKey="amountInr" fill="var(--accent)" radius={[3, 3, 0, 0]} maxBarSize={56} />
+                <Bar dataKey="amountInr" fill="#FF5B1F" radius={[3, 3, 0, 0]} maxBarSize={56} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -193,52 +200,45 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
 
         <Panel className="flex flex-col justify-between">
           <div>
-            <h2 className="text-base font-semibold text-[var(--fg)]">Active fee schedule</h2>
-            <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
-              Live rates applied to new orders
-            </p>
-            <dl className="mt-4 divide-y divide-[var(--border)] text-xs">
+            <h2 className="font-poster text-xl text-[var(--fg)]">ACTIVE FEE SCHEDULE</h2>
+            <dl className="mt-4 divide-y divide-[var(--line)] text-xs">
               <div className="flex items-center justify-between py-2.5">
-                <dt className="text-[var(--fg-muted)]">Default host commission</dt>
-                <dd className="num font-mono text-[var(--fg)]">
-                  {(config.default_commission_bps / 100).toFixed(2)}% ({config.default_commission_bps} bps)
+                <dt className="text-[var(--fg-muted)]">Host commission</dt>
+                <dd className="num font-bold text-[var(--fg)]">
+                  {(config.default_commission_bps / 100).toFixed(2)}%
                 </dd>
               </div>
               <div className="flex items-center justify-between py-2.5">
-                <dt className="text-[var(--fg-muted)]">Club default commission</dt>
-                <dd className="num font-mono text-[var(--fg)]">
-                  {(config.club_commission_bps / 100).toFixed(2)}% ({config.club_commission_bps} bps)
+                <dt className="text-[var(--fg-muted)]">Club commission</dt>
+                <dd className="num font-bold text-[var(--fg)]">
+                  {(config.club_commission_bps / 100).toFixed(2)}%
                 </dd>
               </div>
               <div className="flex items-center justify-between py-2.5">
-                <dt className="text-[var(--fg-muted)]">Gateway pass-through</dt>
-                <dd className="num font-mono text-[var(--fg)]">
-                  {(config.gateway_fee_bps / 100).toFixed(2)}% ({config.gateway_fee_bps} bps)
+                <dt className="text-[var(--fg-muted)]">Gateway rate</dt>
+                <dd className="num font-bold text-[var(--fg)]">
+                  {(config.gateway_fee_bps / 100).toFixed(2)}%
                 </dd>
               </div>
               <div className="flex items-center justify-between py-2.5">
-                <dt className="text-[var(--fg-muted)]">Payout hold window</dt>
-                <dd className="num font-mono text-[var(--fg)]">{config.payout_hold_hours}h post-event</dd>
+                <dt className="text-[var(--fg-muted)]">Hold window</dt>
+                <dd className="num font-bold text-[var(--fg)]">{config.payout_hold_hours}h</dd>
               </div>
             </dl>
           </div>
-          <div className="mt-4 border-t border-[var(--border)] pt-3 text-xs text-[var(--fg-muted)]">
-            Payouts held: <span className="num font-mono text-[var(--fg)]">{moneyAlways(stats.pendingPayoutsPaise)}</span>
+          <div className="mt-4 border-t border-[var(--line)] pt-3 text-xs text-[var(--fg-muted)]">
+            Payouts held:{' '}
+            <span className="num font-bold text-[var(--acid)]">
+              {moneyAlways(stats.pendingPayoutsPaise)}
+            </span>
           </div>
         </Panel>
       </div>
 
-      {/* Payouts & Orders Tabs */}
       <Tabs defaultValue="payouts">
-        <TabsList variant="underline">
-          <TabsTrigger value="payouts">
-            Payout approval queue
-            <span className="num text-xs text-[var(--fg-muted)]">({payouts.length})</span>
-          </TabsTrigger>
-          <TabsTrigger value="orders">
-            Orders &amp; refunds
-            <span className="num text-xs text-[var(--fg-muted)]">({orders.length})</span>
-          </TabsTrigger>
+        <TabsList variant="pill">
+          <TabsTrigger value="payouts">Payouts ({payouts.length})</TabsTrigger>
+          <TabsTrigger value="orders">Orders ({orders.length})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="payouts" className="space-y-4">
@@ -259,83 +259,47 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
               />
             </div>
             <p className="num text-xs text-[var(--fg-muted)]">
-              Showing {filteredPayouts.length} payout entries
+              {filteredPayouts.length} payout entries
             </p>
           </div>
 
-          <Panel className="overflow-hidden p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--border)] text-xs text-[var(--fg-muted)]">
-                    <th className="px-5 py-3 font-medium">Recipient</th>
-                    <th className="px-4 py-3 font-medium">Order / Transfer</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 font-medium">Hold until (IST)</th>
-                    <th className="px-4 py-3 text-right font-medium">Net payout</th>
-                    <th className="px-5 py-3 text-right font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {filteredPayouts.map((p) => {
-                    const busy = busyId === p.id
-                    return (
-                      <tr key={p.id}>
-                        <td className="px-5 py-3">
-                          <p className="font-medium text-[var(--fg)]">
-                            {p.club_name || p.recipient_name}
-                          </p>
-                          <p className="text-xs capitalize text-[var(--fg-muted)]">
-                            {p.recipient_type} · {p.recipient_name}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-xs text-[var(--fg-muted)]">
-                          <div>{p.order_id || '—'}</div>
-                          {p.transfer_id ? (
-                            <div className="text-[11px] text-[var(--fg)]">{p.transfer_id}</div>
-                          ) : null}
-                        </td>
-                        <td className="px-4 py-3">{payoutBadge(p.status)}</td>
-                        <td className="px-4 py-3 text-xs text-[var(--fg-muted)] whitespace-nowrap">
-                          {p.hold_until ? formatISTDate(p.hold_until, { short: true }) : '—'}
-                        </td>
-                        <td className="num px-4 py-3 text-right font-mono text-xs font-medium text-[var(--fg)]">
-                          {moneyAlways(p.amount_paise)}
-                        </td>
-                        <td className="px-5 py-3 text-right">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {p.status === 'on_hold' || p.status === 'pending' ? (
-                              <Button
-                                size="sm"
-                                variant="inverted"
-                                className="min-h-[34px] px-2.5"
-                                disabled={busy}
-                                onClick={() => handlePayout(p.id, 'approve')}
-                              >
-                                <Check className="size-3.5" />
-                                Approve Payout
-                              </Button>
-                            ) : null}
-                            {p.status === 'pending' ? (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="min-h-[34px] px-2.5"
-                                disabled={busy}
-                                onClick={() => handlePayout(p.id, 'hold')}
-                              >
-                                Hold
-                              </Button>
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
+          <div className="grid gap-3 md:grid-cols-2">
+            {filteredPayouts.map((p) => (
+              <div
+                key={p.id}
+                className="flex flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-[var(--fg)]">{p.club_name || p.recipient_name}</p>
+                      {payoutBadge(p.status)}
+                    </div>
+                    <p className="text-xs capitalize text-[var(--fg-muted)]">
+                      {p.recipient_type} · {p.recipient_name}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setActivePayout(p)}
+                    aria-label={`Manage payout ${p.id}`}
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </div>
+
+                <div className="flex items-center justify-between border-t border-[var(--line)] pt-2.5 text-xs">
+                  <span className="num text-[var(--fg-muted)]">
+                    {p.hold_until ? `Hold until ${formatISTDate(p.hold_until, { short: true })}` : p.order_id || '—'}
+                  </span>
+                  <span className="num text-base font-extrabold text-[var(--acid)]">
+                    {moneyAlways(p.amount_paise)}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
         </TabsContent>
 
         <TabsContent value="orders" className="space-y-4">
@@ -349,79 +313,128 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
                 onChange={(e) => setOrderQuery(e.target.value)}
               />
             </div>
-            <p className="num text-xs text-[var(--fg-muted)]">
-              Showing {filteredOrders.length} recent orders
-            </p>
+            <p className="num text-xs text-[var(--fg-muted)]">{filteredOrders.length} orders</p>
           </div>
 
-          <Panel className="overflow-hidden p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--border)] text-xs text-[var(--fg-muted)]">
-                    <th className="px-5 py-3 font-medium">Order &amp; Buyer</th>
-                    <th className="px-4 py-3 font-medium">Event / Club</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 text-right font-medium">Total</th>
-                    <th className="px-4 py-3 text-right font-medium">Platform fee</th>
-                    <th className="px-4 py-3 text-right font-medium">Net</th>
-                    <th className="px-5 py-3 text-right font-medium">Refund</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {filteredOrders.map((o) => {
-                    const busy = busyId === o.id
-                    return (
-                      <tr key={o.id}>
-                        <td className="px-5 py-3">
-                          <p className="font-mono text-xs font-medium text-[var(--fg)]">{o.id}</p>
-                          <p className="text-xs text-[var(--fg-muted)]">
-                            {o.buyer_name} · {o.quantity}x {o.order_type.replace('_', ' ')}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3">
-                          <p className="max-w-[220px] truncate text-xs font-medium text-[var(--fg)]">
-                            {o.event_title || o.club_name || 'Subscription'}
-                          </p>
-                          <p className="text-[11px] text-[var(--fg-muted)]">
-                            {formatISTDate(o.created_at, { short: true })}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3">{orderBadge(o.status)}</td>
-                        <td className="num px-4 py-3 text-right font-mono text-xs text-[var(--fg)]">
-                          {moneyAlways(o.total_paise)}
-                        </td>
-                        <td className="num px-4 py-3 text-right font-mono text-xs text-[var(--fg-muted)]">
-                          {moneyAlways(o.platform_fee_paise)}
-                        </td>
-                        <td className="num px-4 py-3 text-right font-mono text-xs text-[var(--fg)]">
-                          {moneyAlways(o.organizer_net_paise)}
-                        </td>
-                        <td className="px-5 py-3 text-right">
-                          {o.status === 'confirmed' ? (
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              className="min-h-[34px] px-2.5"
-                              disabled={busy}
-                              onClick={() => handleRefund(o.id)}
-                            >
-                              <RotateCcw className="size-3.5" />
-                              Refund
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-[var(--fg-muted)]">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
+          <div className="grid gap-3 md:grid-cols-2">
+            {filteredOrders.map((o) => (
+              <div
+                key={o.id}
+                className="flex flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="num text-xs font-bold text-[var(--fg)]">{o.id}</span>
+                      {orderBadge(o.status)}
+                    </div>
+                    <p className="mt-1 truncate text-sm font-semibold text-[var(--fg)]">
+                      {o.event_title || o.club_name || 'Subscription'}
+                    </p>
+                    <p className="text-xs text-[var(--fg-muted)]">
+                      {o.buyer_name} · {o.quantity}× · {formatISTDate(o.created_at, { short: true })}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setActiveOrder(o)}
+                    aria-label={`Manage order ${o.id}`}
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </div>
+
+                <div className="flex items-center justify-between border-t border-[var(--line)] pt-2.5 text-xs">
+                  <span className="num text-[var(--fg-muted)]">
+                    Fee {moneyAlways(o.platform_fee_paise)}
+                  </span>
+                  <span className="num text-base font-extrabold text-[var(--acid)]">
+                    {moneyAlways(o.total_paise)}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
         </TabsContent>
       </Tabs>
+
+      {/* Payout Action Sheet */}
+      <Sheet open={Boolean(activePayout)} onOpenChange={(open) => !open && setActivePayout(null)}>
+        <SheetContent side="bottom">
+          {activePayout ? (
+            <>
+              <SheetHeader>
+                <SheetTitle>{activePayout.club_name || activePayout.recipient_name}</SheetTitle>
+                <SheetDescription>
+                  {activePayout.id} · {moneyAlways(activePayout.amount_paise)}
+                </SheetDescription>
+              </SheetHeader>
+              <div className="grid gap-2.5">
+                {activePayout.status === 'on_hold' || activePayout.status === 'pending' ? (
+                  <Button
+                    variant="primary"
+                    fullWidth
+                    loading={busyId === activePayout.id}
+                    onClick={() => void handlePayout(activePayout.id, 'approve')}
+                  >
+                    <Check className="size-4" />
+                    Approve &amp; Release Payout
+                  </Button>
+                ) : null}
+                {activePayout.status === 'pending' ? (
+                  <Button
+                    variant="outline"
+                    fullWidth
+                    loading={busyId === activePayout.id}
+                    onClick={() => void handlePayout(activePayout.id, 'hold')}
+                  >
+                    Place On Hold
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+        </SheetContent>
+      </Sheet>
+
+      {/* Order Action Sheet */}
+      <Sheet open={Boolean(activeOrder)} onOpenChange={(open) => !open && setActiveOrder(null)}>
+        <SheetContent side="bottom">
+          {activeOrder ? (
+            <>
+              <SheetHeader>
+                <SheetTitle>Order {activeOrder.id}</SheetTitle>
+                <SheetDescription>
+                  {activeOrder.buyer_name} · {moneyAlways(activeOrder.total_paise)}
+                </SheetDescription>
+              </SheetHeader>
+              <div className="space-y-3 text-sm">
+                <p className="text-[var(--fg-muted)]">
+                  Event: <strong className="text-[var(--fg)]">{activeOrder.event_title || activeOrder.club_name || 'Subscription'}</strong>
+                </p>
+                <p className="num text-xs text-[var(--fg-muted)]">
+                  Platform fee: {moneyAlways(activeOrder.platform_fee_paise)} · Organizer net:{' '}
+                  {moneyAlways(activeOrder.organizer_net_paise)}
+                </p>
+                {activeOrder.status === 'confirmed' ? (
+                  <Button
+                    variant="destructive"
+                    fullWidth
+                    loading={busyId === activeOrder.id}
+                    onClick={() => void handleRefund(activeOrder.id)}
+                  >
+                    <RotateCcw className="size-4" />
+                    Issue Admin Refund
+                  </Button>
+                ) : (
+                  <p className="text-xs text-[var(--fg-muted)]">Order is {activeOrder.status}.</p>
+                )}
+              </div>
+            </>
+          ) : null}
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }

@@ -2,12 +2,18 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, Search, ShieldAlert, Trash2, X } from 'lucide-react'
+import { Check, MoreHorizontal, Search, ShieldAlert, Trash2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Panel } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
 import { formatISTDate } from '@/lib/types'
@@ -35,6 +41,7 @@ export function AdminReportsClient({
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [auditQuery, setAuditQuery] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [activeReport, setActiveReport] = useState<AdminReportRow | null>(null)
 
   const filteredReports = useMemo(
     () => reports.filter((r) => statusFilter === 'all' || r.status === statusFilter),
@@ -62,6 +69,7 @@ export function AdminReportsClient({
     try {
       await postAdminAction({ action: 'report-action', reportId, operation })
       toast({ title: msg, variant: 'success' })
+      setActiveReport(null)
       router.refresh()
     } catch (err) {
       toast({
@@ -76,15 +84,9 @@ export function AdminReportsClient({
 
   return (
     <Tabs defaultValue={initialTab}>
-      <TabsList variant="underline">
-        <TabsTrigger value="reports">
-          Safety reports
-          <span className="num text-xs text-[var(--fg-muted)]">({reports.length})</span>
-        </TabsTrigger>
-        <TabsTrigger value="audit">
-          Audit log
-          <span className="num text-xs text-[var(--fg-muted)]">({auditLogs.length})</span>
-        </TabsTrigger>
+      <TabsList variant="pill">
+        <TabsTrigger value="reports">Reports ({reports.length})</TabsTrigger>
+        <TabsTrigger value="audit">Audit Log ({auditLogs.length})</TabsTrigger>
       </TabsList>
 
       <TabsContent value="reports" className="space-y-4">
@@ -104,134 +106,56 @@ export function AdminReportsClient({
             />
           </div>
           <p className="num text-xs text-[var(--fg-muted)]">
-            Showing {filteredReports.length} of {reports.length} reports
+            Showing {filteredReports.length} of {reports.length}
           </p>
         </div>
 
-        <Panel className="overflow-hidden p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-xs text-[var(--fg-muted)]">
-                  <th className="px-5 py-3 font-medium">Reason &amp; Details</th>
-                  <th className="px-4 py-3 font-medium">Target</th>
-                  <th className="px-4 py-3 font-medium">Reporter</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Reported</th>
-                  <th className="px-5 py-3 text-right font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {filteredReports.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-10 text-center text-sm text-[var(--fg-muted)]">
-                      No reports match this status filter.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredReports.map((rep) => {
-                    const busy = busyId === rep.id
-                    const targetLabel =
-                      rep.event_title || rep.club_name || rep.target_user_name || 'Platform'
-                    return (
-                      <tr key={rep.id}>
-                        <td className="max-w-[300px] px-5 py-3">
-                          <p className="font-medium text-[var(--fg)]">{rep.reason}</p>
-                          <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
-                            {rep.details || 'No additional details.'}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3">
-                          <p className="text-xs font-medium text-[var(--fg)]">{targetLabel}</p>
-                          {rep.event_status ? (
-                            <p className="text-[11px] text-[var(--fg-muted)]">
-                              Event status: {rep.event_status}
-                            </p>
-                          ) : null}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">
-                          {rep.reporter_name}
-                        </td>
-                        <td className="px-4 py-3">{reportBadge(rep.status)}</td>
-                        <td className="px-4 py-3 text-xs text-[var(--fg-muted)] whitespace-nowrap">
-                          {formatISTDate(rep.created_at, { short: true })}
-                        </td>
-                        <td className="px-5 py-3 text-right">
-                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                            {rep.status === 'open' ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="min-h-[34px] px-2.5"
-                                disabled={busy}
-                                onClick={() =>
-                                  runReportAction(
-                                    rep.id,
-                                    'investigate',
-                                    `Marked ${rep.id} investigating`
-                                  )
-                                }
-                              >
-                                <ShieldAlert className="size-3.5" />
-                                Investigate
-                              </Button>
-                            ) : null}
-                            {rep.status !== 'resolved' && rep.status !== 'dismissed' ? (
-                              <>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="min-h-[34px] px-2.5"
-                                  disabled={busy}
-                                  onClick={() =>
-                                    runReportAction(rep.id, 'resolve', `Resolved ${rep.id}`)
-                                  }
-                                >
-                                  <Check className="size-3.5" />
-                                  Resolve
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="min-h-[34px] px-2.5"
-                                  disabled={busy}
-                                  onClick={() =>
-                                    runReportAction(rep.id, 'dismiss', `Dismissed ${rep.id}`)
-                                  }
-                                >
-                                  <X className="size-3.5" />
-                                  Dismiss
-                                </Button>
-                              </>
-                            ) : null}
-                            {rep.event_id && rep.event_status !== 'removed' ? (
-                              <Button
-                                size="sm"
-                                variant="destructive"
-                                className="min-h-[34px] px-2.5"
-                                disabled={busy}
-                                onClick={() =>
-                                  runReportAction(
-                                    rep.id,
-                                    'remove_target_event',
-                                    `Removed target event and resolved ${rep.id}`
-                                  )
-                                }
-                              >
-                                <Trash2 className="size-3.5" />
-                                Remove Target Event
-                              </Button>
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })
-                )}
-              </tbody>
-            </table>
+        {filteredReports.length === 0 ? (
+          <div className="rounded-[var(--radius-card)] border border-dashed border-[var(--border-bright)] p-8 text-center text-sm text-[var(--fg-muted)]">
+            No reports match this status.
           </div>
-        </Panel>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {filteredReports.map((rep) => {
+              const targetLabel =
+                rep.event_title || rep.club_name || rep.target_user_name || 'Platform'
+              return (
+                <div
+                  key={rep.id}
+                  className="flex flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {reportBadge(rep.status)}
+                        <span className="num text-xs text-[var(--fg-muted)]">
+                          {formatISTDate(rep.created_at, { short: true })}
+                        </span>
+                      </div>
+                      <p className="font-bold text-[var(--fg)]">{rep.reason}</p>
+                      <p className="text-xs text-[var(--fg-muted)]">
+                        {rep.details || 'No additional details.'}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setActiveReport(rep)}
+                      aria-label={`Moderate report ${rep.id}`}
+                    >
+                      <MoreHorizontal className="size-4" />
+                    </Button>
+                  </div>
+
+                  <p className="border-t border-[var(--line)] pt-2 text-xs text-[var(--fg-muted)]">
+                    Target: <strong className="text-[var(--fg)]">{targetLabel}</strong> · By{' '}
+                    {rep.reporter_name}
+                  </p>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </TabsContent>
 
       <TabsContent value="audit" className="space-y-4">
@@ -239,56 +163,113 @@ export function AdminReportsClient({
           <div className="w-full sm:w-80">
             <Input
               aria-label="Search audit log"
-              placeholder="Search action, actor, or entity ID"
+              placeholder="Search action, actor, or entity"
               value={auditQuery}
               leadingIcon={<Search className="size-4" />}
               onChange={(e) => setAuditQuery(e.target.value)}
             />
           </div>
           <p className="num text-xs text-[var(--fg-muted)]">
-            Showing {filteredAudits.length} audit log records
+            {filteredAudits.length} records
           </p>
         </div>
 
-        <Panel className="overflow-hidden p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-xs text-[var(--fg-muted)]">
-                  <th className="px-5 py-3 font-medium">ID</th>
-                  <th className="px-4 py-3 font-medium">Action</th>
-                  <th className="px-4 py-3 font-medium">Actor</th>
-                  <th className="px-4 py-3 font-medium">Entity</th>
-                  <th className="px-4 py-3 font-medium">Metadata</th>
-                  <th className="px-5 py-3 text-right font-medium">Timestamp (IST)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {filteredAudits.map((row) => (
-                  <tr key={row.id}>
-                    <td className="num px-5 py-3 font-mono text-xs text-[var(--fg-muted)]">
-                      #{row.id}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[var(--fg)]">{row.action}</td>
-                    <td className="px-4 py-3 text-xs text-[var(--fg)]">
-                      {row.actor_name || 'System'}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[var(--fg-muted)]">
-                      {row.entity_type}:{row.entity_id}
-                    </td>
-                    <td className="max-w-[260px] truncate px-4 py-3 font-mono text-xs text-[var(--fg-muted)]">
-                      {Object.keys(row.metadata || {}).length ? JSON.stringify(row.metadata) : '—'}
-                    </td>
-                    <td className="px-5 py-3 text-right text-xs text-[var(--fg-muted)] whitespace-nowrap">
-                      {formatISTDate(row.created_at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
+        <div className="grid gap-2.5">
+          {filteredAudits.map((row) => (
+            <div
+              key={row.id}
+              className="flex flex-col justify-between gap-1.5 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-elevated)] p-3.5 sm:flex-row sm:items-center"
+            >
+              <div className="min-w-0">
+                <p className="font-mono text-xs font-bold text-[var(--acid)]">
+                  #{row.id} · {row.action}
+                </p>
+                <p className="text-xs text-[var(--fg)]">
+                  {row.actor_name || 'System'} →{' '}
+                  <span className="font-mono text-[var(--fg-muted)]">
+                    {row.entity_type}:{row.entity_id}
+                  </span>
+                </p>
+              </div>
+              <span className="num shrink-0 text-xs text-[var(--fg-muted)]">
+                {formatISTDate(row.created_at, { short: true })}
+              </span>
+            </div>
+          ))}
+        </div>
       </TabsContent>
+
+      <Sheet open={Boolean(activeReport)} onOpenChange={(open) => !open && setActiveReport(null)}>
+        <SheetContent side="bottom">
+          {activeReport ? (
+            <>
+              <SheetHeader>
+                <SheetTitle>{activeReport.reason}</SheetTitle>
+                <SheetDescription>
+                  Target: {activeReport.event_title || activeReport.club_name || activeReport.target_user_name || 'Platform'}
+                </SheetDescription>
+              </SheetHeader>
+              <p className="text-sm text-[var(--fg-muted)]">
+                {activeReport.details || 'No additional details.'}
+              </p>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {activeReport.status === 'open' ? (
+                  <Button
+                    variant="outline"
+                    loading={busyId === activeReport.id}
+                    onClick={() =>
+                      void runReportAction(
+                        activeReport.id,
+                        'investigate',
+                        `Marked ${activeReport.id} investigating`
+                      )
+                    }
+                  >
+                    <ShieldAlert className="size-4" /> Investigate
+                  </Button>
+                ) : null}
+                {activeReport.status !== 'resolved' && activeReport.status !== 'dismissed' ? (
+                  <>
+                    <Button
+                      variant="primary"
+                      loading={busyId === activeReport.id}
+                      onClick={() =>
+                        void runReportAction(activeReport.id, 'resolve', `Resolved ${activeReport.id}`)
+                      }
+                    >
+                      <Check className="size-4" /> Resolve
+                    </Button>
+                    <Button
+                      variant="outline"
+                      loading={busyId === activeReport.id}
+                      onClick={() =>
+                        void runReportAction(activeReport.id, 'dismiss', `Dismissed ${activeReport.id}`)
+                      }
+                    >
+                      <X className="size-4" /> Dismiss
+                    </Button>
+                  </>
+                ) : null}
+                {activeReport.event_id && activeReport.event_status !== 'removed' ? (
+                  <Button
+                    variant="destructive"
+                    loading={busyId === activeReport.id}
+                    onClick={() =>
+                      void runReportAction(
+                        activeReport.id,
+                        'remove_target_event',
+                        `Removed target event and resolved ${activeReport.id}`
+                      )
+                    }
+                  >
+                    <Trash2 className="size-4" /> Remove Target Event
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+        </SheetContent>
+      </Sheet>
     </Tabs>
   )
 }

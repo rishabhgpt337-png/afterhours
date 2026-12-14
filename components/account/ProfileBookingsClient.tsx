@@ -364,118 +364,97 @@ export function ProfileBookingsClient({
         {/* Tab 1: Orders & VIP Tables */}
         <TabsContent value="bookings" className="pt-2">
           {bookings.length > 0 ? (
-            <Card className="overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-[var(--border)] text-xs font-medium text-[var(--fg-muted)]">
-                      <th className="px-4 py-3">Order ID</th>
-                      <th className="px-4 py-3">Event / Club</th>
-                      <th className="px-4 py-3">Type &amp; Pass</th>
-                      <th className="px-4 py-3 text-right">Total</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {bookings.map((order) => {
-                      const meta = orderStatusMeta(order.status)
-                      const canPay =
-                        order.status === 'approved' ||
-                        order.status === 'pending' ||
-                        order.status === 'creating'
-                      const checkoutQuery = new URLSearchParams({ orderId: order.id })
-                      if (order.tier_id) {
-                        checkoutQuery.set('tier', order.tier_id)
-                        checkoutQuery.set('qty', String(order.quantity))
-                      }
-                      if (order.vip_table_id) {
-                        checkoutQuery.set('vipTable', order.vip_table_id)
-                      }
+            <div className="grid gap-3 md:grid-cols-2">
+              {bookings.map((order) => {
+                const meta = orderStatusMeta(order.status)
+                const canPay =
+                  order.status === 'approved' ||
+                  order.status === 'pending' ||
+                  order.status === 'creating'
+                const checkoutQuery = new URLSearchParams({ orderId: order.id })
+                if (order.tier_id) {
+                  checkoutQuery.set('tier', order.tier_id)
+                  checkoutQuery.set('qty', String(order.quantity))
+                }
+                if (order.vip_table_id) {
+                  checkoutQuery.set('vipTable', order.vip_table_id)
+                }
 
-                      return (
-                        <tr
-                          key={order.id}
-                          className="border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--bg-raised)]/50"
-                        >
-                          <td className="px-4 py-3.5 font-mono text-xs text-[var(--fg-muted)]">
-                            {order.id}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            {order.event_slug ? (
-                              <Link
-                                href={`/events/${order.event_slug}`}
-                                className="font-medium text-[var(--fg)] hover:text-[var(--accent-glow)]"
-                              >
-                                {order.event_title}
-                              </Link>
-                            ) : order.club_slug ? (
-                              <Link
-                                href={`/clubs/${order.club_slug}`}
-                                className="font-medium text-[var(--fg)] hover:text-[var(--accent-glow)]"
-                              >
-                                {order.club_name}
-                              </Link>
-                            ) : (
-                              <span className="text-[var(--fg)]">Afterhours Order</span>
-                            )}
-                            {order.starts_at ? (
-                              <p className="num text-xs text-[var(--fg-muted)]">
-                                {formatISTDate(order.starts_at, { short: true })}
-                              </p>
-                            ) : null}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <p className="text-xs font-medium text-[var(--fg)]">
-                              {orderTypeLabel(order.order_type)} · {order.quantity}×
-                            </p>
-                            <p className="text-xs text-[var(--fg-muted)]">
-                              {order.vip_table_name || order.tier_name || 'Standard'}
-                            </p>
-                          </td>
-                          <td className="num px-4 py-3.5 text-right font-mono font-medium text-[var(--fg)]">
-                            {moneyAlways(order.total_paise)}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <Badge variant={meta.variant}>{meta.label}</Badge>
-                          </td>
-                          <td className="num px-4 py-3.5 text-xs text-[var(--fg-muted)]">
+                return (
+                  <div
+                    key={order.id}
+                    className="flex flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant={meta.variant}>{meta.label}</Badge>
+                          <span className="num text-xs text-[var(--fg-muted)]">
                             {formatISTDate(order.created_at, { short: true })}
-                          </td>
-                          <td className="px-4 py-3.5 text-right">
-                            {order.status === 'confirmed' && order.order_type !== 'subscription' ? (
-                              <Link
-                                href="/account/tickets"
-                                className="inline-flex min-h-[36px] items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-bright)] px-3 text-xs font-medium text-[var(--fg)] hover:bg-[var(--bg-raised)]"
-                              >
-                                <span>QR Ticket</span>
-                                <ArrowRight aria-hidden="true" className="size-3.5" />
-                              </Link>
-                            ) : canPay && order.event_slug ? (
-                              <Link
-                                href={`/events/${order.event_slug}/checkout?${checkoutQuery.toString()}`}
-                                className="inline-flex min-h-[36px] items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--accent)] px-3 text-xs font-medium text-[var(--fg)] hover:bg-[var(--accent-glow)]"
-                              >
-                                <span>Complete Payment</span>
-                                <ArrowRight aria-hidden="true" className="size-3.5" />
-                              </Link>
-                            ) : order.event_slug ? (
-                              <Link
-                                href={`/events/${order.event_slug}`}
-                                className="inline-flex min-h-[36px] items-center gap-1 px-2 text-xs text-[var(--fg-muted)] hover:text-[var(--fg)]"
-                              >
-                                View Event
-                              </Link>
-                            ) : null}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
+                          </span>
+                        </div>
+                        <div className="mt-1.5">
+                          {order.event_slug ? (
+                            <Link
+                              href={`/events/${order.event_slug}`}
+                              className="font-poster text-xl text-[var(--fg)] hover:text-[var(--orange)]"
+                            >
+                              {order.event_title}
+                            </Link>
+                          ) : order.club_slug ? (
+                            <Link
+                              href={`/clubs/${order.club_slug}`}
+                              className="font-poster text-xl text-[var(--fg)] hover:text-[var(--orange)]"
+                            >
+                              {order.club_name}
+                            </Link>
+                          ) : (
+                            <span className="font-poster text-xl text-[var(--fg)]">
+                              Afterhours Order
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
+                          {orderTypeLabel(order.order_type)} · {order.quantity}× ·{' '}
+                          {order.vip_table_name || order.tier_name || 'Standard'}
+                        </p>
+                      </div>
+                      <span className="num shrink-0 text-base font-extrabold text-[var(--acid)]">
+                        {moneyAlways(order.total_paise)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-[var(--line)] pt-2.5">
+                      <span className="num text-[11px] text-[var(--fg-subtle)]">{order.id}</span>
+                      {order.status === 'confirmed' && order.order_type !== 'subscription' ? (
+                        <Link
+                          href="/account/tickets"
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg)] px-3 text-xs font-bold text-[var(--fg)] uppercase hover:border-[var(--acid)]"
+                        >
+                          <span>QR Ticket</span>
+                          <ArrowRight aria-hidden="true" className="size-3.5" />
+                        </Link>
+                      ) : canPay && order.event_slug ? (
+                        <Link
+                          href={`/events/${order.event_slug}/checkout?${checkoutQuery.toString()}`}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-3 text-xs font-extrabold text-[var(--ink)] uppercase"
+                        >
+                          <span>Pay Now</span>
+                          <ArrowRight aria-hidden="true" className="size-3.5" />
+                        </Link>
+                      ) : order.event_slug ? (
+                        <Link
+                          href={`/events/${order.event_slug}`}
+                          className="inline-flex min-h-[40px] items-center gap-1 px-2 text-xs font-semibold text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                        >
+                          View Flyer
+                        </Link>
+                      ) : null}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           ) : (
             <EmptyState
               icon={<ReceiptText className="size-5" />}

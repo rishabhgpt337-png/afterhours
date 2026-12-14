@@ -37,10 +37,10 @@ const ToastContext = createContext<ToastContextValue | null>(null)
 
 const variantStyles: Record<ToastVariant, string> = {
   default: 'border-[var(--border-bright)] bg-[var(--bg-elevated)] text-[var(--fg)]',
-  success: 'border-[color-mix(in_oklch,var(--success)_45%,transparent)] bg-[var(--bg-elevated)] text-[var(--fg)]',
-  warning: 'border-[color-mix(in_oklch,var(--warning)_45%,transparent)] bg-[var(--bg-elevated)] text-[var(--fg)]',
-  destructive: 'border-[color-mix(in_oklch,var(--destructive)_45%,transparent)] bg-[var(--bg-elevated)] text-[var(--fg)]',
-  info: 'border-[color-mix(in_oklch,var(--info)_45%,transparent)] bg-[var(--bg-elevated)] text-[var(--fg)]',
+  success: 'border-[var(--acid)] bg-[var(--bg-elevated)] text-[var(--fg)]',
+  warning: 'border-[var(--orange)] bg-[var(--bg-elevated)] text-[var(--fg)]',
+  destructive: 'border-[#FF3355] bg-[var(--bg-elevated)] text-[var(--fg)]',
+  info: 'border-[#38BDF8] bg-[var(--bg-elevated)] text-[var(--fg)]',
 }
 
 const variantIcons: Record<ToastVariant, typeof Info> = {
@@ -53,10 +53,10 @@ const variantIcons: Record<ToastVariant, typeof Info> = {
 
 const variantIconColor: Record<ToastVariant, string> = {
   default: 'text-[var(--fg-muted)]',
-  success: 'text-[var(--success)]',
-  warning: 'text-[var(--warning)]',
-  destructive: 'text-[var(--destructive)]',
-  info: 'text-[var(--info)]',
+  success: 'text-[var(--acid)]',
+  warning: 'text-[var(--orange)]',
+  destructive: 'text-[#FF3355]',
+  info: 'text-[#38BDF8]',
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -73,13 +73,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const toast = useCallback(
-    ({ title, description, variant = 'default', duration = 4500 }: ToastInput) => {
+    ({ title, description, variant = 'default', duration = 4000 }: ToastInput) => {
       const id =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
           : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
-      setToasts((prev) => [...prev.slice(-4), { id, title, description, variant, duration }])
+      setToasts((prev) => [...prev.slice(-3), { id, title, description, variant, duration }])
 
       if (duration > 0) {
         const timer = setTimeout(() => dismiss(id), duration)
@@ -106,7 +106,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-relevant="additions text"
-        className="pointer-events-none fixed right-4 bottom-20 z-[80] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2 md:bottom-4"
+        className="pointer-events-none fixed right-4 bottom-24 z-[85] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2 md:bottom-5"
       >
         {toasts.map((item) => {
           const Icon = variantIcons[item.variant]
@@ -115,7 +115,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={item.id}
               role="status"
               className={cn(
-                'pointer-events-auto flex items-start gap-3 rounded-[var(--radius-md)] border p-3.5 shadow-[0_12px_32px_oklch(0_0_0/0.6)]',
+                'pointer-events-auto flex items-start gap-3 rounded-[var(--radius-card)] border-2 p-3.5 shadow-[5px_5px_0_#000]',
                 variantStyles[item.variant]
               )}
             >
@@ -124,7 +124,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 className={cn('mt-0.5 size-4 shrink-0', variantIconColor[item.variant])}
               />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium leading-snug text-[var(--fg)]">{item.title}</p>
+                <p className="text-sm font-semibold leading-snug text-[var(--fg)]">{item.title}</p>
                 {item.description ? (
                   <p className="mt-0.5 text-xs leading-relaxed text-[var(--fg-muted)]">
                     {item.description}
@@ -135,7 +135,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={() => dismiss(item.id)}
                 aria-label="Dismiss notification"
-                className="-m-1.5 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--fg)]"
+                className="-m-1.5 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-card)] text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--fg)]"
               >
                 <X aria-hidden="true" className="size-4" />
               </button>

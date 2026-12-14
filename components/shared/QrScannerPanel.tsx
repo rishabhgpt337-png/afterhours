@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   CloudOff,
   Download,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   ScanLine,
   UploadCloud,
@@ -15,6 +17,7 @@ import {
   WifiOff,
   XCircle,
 } from 'lucide-react'
+import { triggerHaptic } from '@/lib/haptics'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -71,6 +74,7 @@ export function QrScannerPanel({
   const cacheKey = `ah_door_cache_${eventId}`
   const queueKey = `ah_door_queue_${eventId}`
 
+  const [fullScreen, setFullScreen] = useState(false)
   const [cameraActive, setCameraActive] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [manualToken, setManualToken] = useState('')
@@ -88,6 +92,8 @@ export function QrScannerPanel({
   const [cachedAt, setCachedAt] = useState<string | null>(null)
   const [pendingQueue, setPendingQueue] = useState<PendingScan[]>([])
   const [feed, setFeed] = useState<ScanFeedItem[]>([])
+
+  const latestScan = feed[0] ?? null
 
   useEffect(() => {
     setTotalTickets(initialTotal)
@@ -156,9 +162,9 @@ export function QrScannerPanel({
         setCheckedInCount(data.stats.checked_in)
       }
       localStorage.setItem(cacheKey, JSON.stringify({ tickets: list, cachedAt: stamp }))
+      triggerHaptic('success')
       toast({
         title: `Cached ${list.length} passes offline`,
-        description: 'Door scanner can validate and queue scans if venue Wi-Fi drops.',
         variant: 'success',
       })
     } catch (err) {
@@ -195,7 +201,7 @@ export function QrScannerPanel({
       }
       toast({
         title: 'Offline queue synced',
-        description: `${data.summary?.synced ?? 0} checked in, ${data.summary?.duplicates ?? 0} duplicate, ${data.summary?.invalid ?? 0} invalid.`,
+        description: `${data.summary?.synced ?? 0} checked in, ${data.summary?.duplicates ?? 0} duplicate.`,
         variant: 'success',
       })
       onCheckInSuccess?.()
@@ -228,14 +234,15 @@ export function QrScannerPanel({
       if (!effectiveOnline) {
         const match = cachedTickets.find((t) => t.qr_code === token)
         if (!match) {
+          triggerHaptic('error')
           pushFeed({
             id: `${Date.now()}`,
             qrToken: token,
             valid: false,
             code: cachedTickets.length ? 'not_found' : 'offline_no_cache',
             message: cachedTickets.length
-              ? 'Pass not in offline cache. Verify token or reconnect.'
-              : 'Offline without cached guest list. Tap "Cache tickets offline" when connected.',
+              ? 'Pass not in offline cache.'
+              : 'No offline cache. Tap Cache Passes first.',
             timestamp: formatISTTime(new Date()),
             offline: true,
           })
@@ -244,6 +251,7 @@ export function QrScannerPanel({
         }
 
         if (match.status === 'checked_in' || match.checked_in_at) {
+          triggerHaptic('error')
           pushFeed({
             id: `${Date.now()}`,
             qrToken: token,
@@ -270,12 +278,13 @@ export function QrScannerPanel({
         localStorage.setItem(cacheKey, JSON.stringify({ tickets: updatedCache, cachedAt }))
         localStorage.setItem(queueKey, JSON.stringify(nextQueue))
 
+        triggerHaptic('success')
         pushFeed({
           id: `${Date.now()}`,
           qrToken: token,
           valid: true,
           code: 'checked_in',
-          message: 'Queued offline — entry approved.',
+          message: 'ADMITTED (Offline queued)',
           attendeeName: match.attendee_name,
           tierName: match.tier_name,
           timestamp: formatISTTime(nowIso),
@@ -314,6 +323,8 @@ export function QrScannerPanel({
           setCheckedInCount((c) => c + 1)
         }
 
+        triggerHaptic(data.result.valid ? 'success' : 'error')
+
         pushFeed({
           id: `${Date.now()}`,
           qrToken: token,
@@ -330,6 +341,7 @@ export function QrScannerPanel({
           onCheckInSuccess?.()
         }
       } catch (err) {
+        triggerHaptic('error')
         pushFeed({
           id: `${Date.now()}`,
           qrToken: token,
@@ -371,23 +383,80 @@ export function QrScannerPanel({
       setCameraActive(false)
       setCameraError(
         (err as Error)?.message ||
-          'Camera unavailable or permission denied. Use manual token entry below.'
+          'Camera unavailable or permission denied. Use token entry below.'
       )
     }
   }
 
   const pct = totalTickets > 0 ? Math.min(100, Math.round((checkedInCount / totalTickets) * 100)) : 0
 
+  const bannerStatus = latestScan
+    ? latestScan.valid
+      ? 'valid'
+      : latestScan.code === 'already_checked_in'
+        ? 'already_used'
+        : 'invalid'
+    : null
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr]">
-      {/* Left column: scanner & offline controls */}
-      <div className="grid gap-4 self-start rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
-          <div>
-            <h2 className="font-display text-base font-semibold text-[var(--fg)]">
-              Door Check-In Scanner
-            </h2>
-            <p className="text-xs text-[var(--fg-muted)]">{eventTitle}</p>
+    <div
+      className={cn(
+        fullScreen
+          ? 'fixed inset-0 z-50 flex flex-col gap-4 overflow-y-auto bg-[#0A0A0B] p-4 pb-8'
+          : 'grid gap-5 lg:grid-cols-[1.15fr_1fr]'
+      )}
+    >
+      {/* Big VALID / ALREADY USED / INVALID Banner */}
+      {bannerStatus ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className={cn(
+            'rounded-[var(--radius-card)] border-2 border-[var(--ink)] p-4 shadow-[5px_5px_0_#000]',
+            fullScreen ? 'w-full' : 'lg:col-span-2',
+            bannerStatus === 'valid'
+              ? 'bg-[#28E070] text-[#0A0A0B]'
+              : bannerStatus === 'already_used'
+                ? 'bg-[var(--acid)] text-[#0A0A0B]'
+                : 'bg-[#FF3355] text-white'
+          )}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              {bannerStatus === 'valid' ? (
+                <CheckCircle2 aria-hidden="true" className="size-8 shrink-0" />
+              ) : bannerStatus === 'already_used' ? (
+                <AlertTriangle aria-hidden="true" className="size-8 shrink-0" />
+              ) : (
+                <XCircle aria-hidden="true" className="size-8 shrink-0" />
+              )}
+              <div>
+                <p className="font-poster text-2xl sm:text-3xl">
+                  {bannerStatus === 'valid'
+                    ? 'VALID — ADMIT GUEST'
+                    : bannerStatus === 'already_used'
+                      ? 'ALREADY USED'
+                      : 'INVALID PASS'}
+                </p>
+                <p className="text-sm font-bold opacity-90">
+                  {latestScan?.attendeeName ? `${latestScan.attendeeName} · ` : ''}
+                  {latestScan?.message}
+                </p>
+              </div>
+            </div>
+            <span className="num shrink-0 rounded-[4px] border border-black/25 bg-black/15 px-2.5 py-1 text-xs font-extrabold">
+              {latestScan?.timestamp}
+            </span>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Scanner Controls */}
+      <div className="grid gap-4 self-start rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
+          <div className="min-w-0">
+            <h2 className="font-poster text-2xl text-[var(--fg)]">DOOR SCANNER</h2>
+            <p className="truncate text-xs text-[var(--fg-muted)]">{eventTitle}</p>
           </div>
           <div className="flex items-center gap-2">
             <Badge variant={effectiveOnline ? 'success' : 'warning'}>
@@ -399,74 +468,81 @@ export function QrScannerPanel({
               ) : (
                 <>
                   <WifiOff aria-hidden="true" className="size-3" />
-                  <span>Offline queue</span>
+                  <span>Offline</span>
                 </>
               )}
             </Badge>
             <button
               type="button"
               onClick={() => setOfflineSim((v) => !v)}
-              className="min-h-[32px] rounded-[var(--radius-sm)] border border-[var(--border-bright)] px-2.5 text-xs text-[var(--fg-muted)] hover:bg-[var(--bg-raised)] hover:text-[var(--fg)]"
+              className="min-h-[40px] rounded-[var(--radius-card)] border border-[var(--border-bright)] px-2.5 font-mono text-xs text-[var(--fg-muted)] hover:text-[var(--fg)]"
             >
               {offlineSim ? 'Go online' : 'Test offline'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setFullScreen((v) => !v)}
+              aria-label={fullScreen ? 'Exit full-screen scanner' : 'Open full-screen scanner'}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--acid)] text-[var(--ink)]"
+            >
+              {fullScreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
             </button>
           </div>
         </div>
 
-        {/* Live attendance progress bar */}
-        <div className="grid gap-2">
+        {/* Running counter */}
+        <div className="rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg)] p-3.5">
           <div className="flex items-baseline justify-between">
-            <span className="text-xs font-medium text-[var(--fg-muted)]">Admitted guests</span>
-            <span className="num text-sm font-semibold text-[var(--fg)]">
-              {checkedInCount} / {totalTickets} <span className="text-xs font-normal text-[var(--fg-muted)]">({pct}%)</span>
+            <span className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+              Admitted Counter
+            </span>
+            <span className="num text-2xl font-extrabold text-[var(--acid)]">
+              {checkedInCount} <span className="text-sm text-[var(--fg-muted)]">/ {totalTickets} ({pct}%)</span>
             </span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-raised)]">
+          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-[var(--bg-raised)]">
             <div
-              className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+              className="h-full rounded-full bg-[var(--orange)] transition-all duration-200"
               style={{ width: `${pct}%` }}
             />
           </div>
         </div>
 
         {/* Camera viewport */}
-        <div className="relative overflow-hidden rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg)]">
+        <div className="relative overflow-hidden rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg)]">
           <video
             ref={videoRef}
             muted
             playsInline
-            className={cn(
-              'aspect-video w-full object-cover',
-              !cameraActive && 'hidden'
-            )}
+            className={cn('aspect-video w-full object-cover', !cameraActive && 'hidden')}
           />
           {!cameraActive ? (
-            <div className="flex aspect-video flex-col items-center justify-center gap-3 p-6 text-center">
-              <ScanLine aria-hidden="true" className="size-8 text-[var(--fg-muted)]" />
+            <div className="flex aspect-video flex-col items-center justify-center gap-3 p-5 text-center">
+              <ScanLine aria-hidden="true" className="size-9 text-[var(--orange)]" />
               <div className="max-w-xs">
-                <p className="text-sm font-medium text-[var(--fg)]">Camera QR Reader</p>
+                <p className="font-bold text-[var(--fg)]">Camera QR Reader</p>
                 <p className="mt-1 text-xs text-[var(--fg-muted)]">
-                  Point your device camera at an attendee&apos;s Afterhours QR pass.
+                  Scan attendee AH1 passes at the gate.
                 </p>
               </div>
-              <Button variant="inverted" size="sm" onClick={startCamera}>
+              <Button variant="primary" size="md" onClick={startCamera}>
                 <Camera aria-hidden="true" className="size-4" />
-                Start camera
+                Start Camera
               </Button>
             </div>
           ) : (
-            <div className="flex items-center justify-between border-t border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2">
-              <span className="text-xs text-[var(--fg-muted)]">Scanning for AH1 QR pass...</span>
+            <div className="flex items-center justify-between border-t border-[var(--line)] bg-[var(--bg-elevated)] px-3 py-2">
+              <span className="font-mono text-xs text-[var(--acid)]">SCANNING AH1 PASS...</span>
               <Button variant="outline" size="sm" onClick={stopCamera}>
                 <CameraOff aria-hidden="true" className="size-4" />
-                Stop camera
+                Stop
               </Button>
             </div>
           )}
         </div>
 
         {cameraError ? (
-          <p role="alert" className="rounded-[var(--radius-sm)] border border-[color-mix(in_oklch,var(--warning)_40%,transparent)] bg-[color-mix(in_oklch,var(--warning)_10%,transparent)] px-3 py-2 text-xs text-[var(--warning)]">
+          <p role="alert" className="rounded-[4px] border border-[var(--acid)]/50 bg-[var(--acid)]/10 px-3 py-2 text-xs text-[var(--acid)]">
             {cameraError}
           </p>
         ) : null}
@@ -480,46 +556,43 @@ export function QrScannerPanel({
           className="flex flex-col gap-2 sm:flex-row sm:items-end"
         >
           <Input
-            label="Manual ticket token"
+            label="Manual pass token"
             value={manualToken}
             onChange={(e) => setManualToken(e.target.value)}
             placeholder="AH1.tkt-01.evt-..."
             containerClassName="flex-1"
-            className="font-mono text-xs"
+            className="font-mono"
           />
           <Button
             type="submit"
-            variant="inverted"
+            variant="primary"
             loading={submitting}
             disabled={!manualToken.trim()}
           >
-            Scan pass
+            Scan Pass
           </Button>
         </form>
 
         {/* Offline cache & queue sync bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" loading={caching} onClick={cacheForOffline}>
-              <Download aria-hidden="true" className="size-3.5" />
-              Cache tickets offline
+              <Download aria-hidden="true" className="size-4" />
+              Cache Offline
             </Button>
             {cachedTickets.length > 0 ? (
               <span className="num text-xs text-[var(--fg-muted)]">
-                {cachedTickets.length} cached
-                {cachedAt ? ` · ${formatISTTime(cachedAt)}` : ''}
+                {cachedTickets.length} cached{cachedAt ? ` · ${formatISTTime(cachedAt)}` : ''}
               </span>
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2">
-            {pendingQueue.length > 0 ? (
+          {pendingQueue.length > 0 ? (
+            <div className="flex items-center gap-2">
               <Badge variant="warning" className="num">
                 <CloudOff aria-hidden="true" className="size-3" />
-                {pendingQueue.length} pending sync
+                {pendingQueue.length} queued
               </Badge>
-            ) : null}
-            {pendingQueue.length > 0 ? (
               <Button
                 variant="outline"
                 size="sm"
@@ -528,29 +601,25 @@ export function QrScannerPanel({
                 onClick={() => void syncQueue()}
               >
                 <UploadCloud aria-hidden="true" className="size-3.5" />
-                Sync now
+                Sync
               </Button>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </div>
       </div>
 
-      {/* Right column: real-time scan feed */}
-      <div className="grid gap-3 self-start rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-        <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+      {/* Door scan feed */}
+      <div className="grid gap-3 self-start rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 sm:p-5">
+        <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
           <div>
-            <h3 className="font-display text-base font-semibold text-[var(--fg)]">
-              Recent Scan Feed
-            </h3>
-            <p className="text-xs text-[var(--fg-muted)]">
-              HMAC-verified door log
-            </p>
+            <h3 className="font-poster text-xl text-[var(--fg)]">DOOR LOG</h3>
+            <p className="text-xs text-[var(--fg-muted)]">HMAC-verified scan history</p>
           </div>
           {feed.length > 0 ? (
             <button
               type="button"
               onClick={() => setFeed([])}
-              className="inline-flex items-center gap-1 text-xs text-[var(--fg-muted)] hover:text-[var(--fg)]"
+              className="inline-flex min-h-[36px] items-center gap-1 font-mono text-xs text-[var(--fg-muted)] hover:text-[var(--fg)]"
             >
               <RefreshCw aria-hidden="true" className="size-3" />
               Clear
@@ -559,8 +628,8 @@ export function QrScannerPanel({
         </div>
 
         {feed.length === 0 ? (
-          <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--border-bright)] px-4 py-10 text-center text-xs text-[var(--fg-muted)]">
-            No scans recorded in this session yet. Scan a QR code or paste an AH1 token to admit guests.
+          <div className="rounded-[4px] border border-dashed border-[var(--border-bright)] px-4 py-10 text-center text-xs text-[var(--fg-muted)]">
+            No scans yet. Scan a QR pass or paste an AH1 token above.
           </div>
         ) : (
           <div className="grid max-h-[420px] gap-2 overflow-y-auto">
@@ -570,24 +639,24 @@ export function QrScannerPanel({
                 <div
                   key={item.id}
                   className={cn(
-                    'flex items-start gap-3 rounded-[var(--radius-sm)] border p-3',
+                    'flex items-start gap-3 rounded-[4px] border p-3',
                     item.valid
-                      ? 'border-[color-mix(in_oklch,var(--success)_40%,transparent)] bg-[color-mix(in_oklch,var(--success)_8%,transparent)]'
+                      ? 'border-[#28E070]/50 bg-[#28E070]/10'
                       : isDup
-                        ? 'border-[color-mix(in_oklch,var(--warning)_40%,transparent)] bg-[color-mix(in_oklch,var(--warning)_8%,transparent)]'
-                        : 'border-[color-mix(in_oklch,var(--destructive)_40%,transparent)] bg-[color-mix(in_oklch,var(--destructive)_8%,transparent)]'
+                        ? 'border-[var(--acid)]/50 bg-[var(--acid)]/10'
+                        : 'border-[#FF3355]/50 bg-[#FF3355]/10'
                   )}
                 >
                   {item.valid ? (
-                    <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--success)]" />
+                    <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[#28E070]" />
                   ) : isDup ? (
-                    <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--warning)]" />
+                    <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--acid)]" />
                   ) : (
-                    <XCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--destructive)]" />
+                    <XCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[#FF3355]" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-medium text-[var(--fg)]">
+                      <span className="truncate text-sm font-bold text-[var(--fg)]">
                         {item.attendeeName || 'Unknown pass'}
                       </span>
                       <span className="num shrink-0 text-[11px] text-[var(--fg-muted)]">
@@ -595,11 +664,10 @@ export function QrScannerPanel({
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs text-[var(--fg-muted)]">{item.message}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--fg-subtle)]">
-                      {item.tierName ? <span>{item.tierName}</span> : null}
-                      {item.offline ? <span>· Queued offline</span> : null}
-                      <span className="truncate font-mono">{item.qrToken.slice(0, 22)}…</span>
-                    </div>
+                    <p className="num mt-1 truncate text-[11px] text-[var(--fg-subtle)]">
+                      {item.tierName ? `${item.tierName} · ` : ''}
+                      {item.qrToken.slice(0, 22)}…
+                    </p>
                   </div>
                 </div>
               )

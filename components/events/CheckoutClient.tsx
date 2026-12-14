@@ -9,14 +9,21 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
   ArrowLeft,
+  ArrowRight,
+  Building2,
   CheckCircle2,
   Clock,
+  CreditCard,
   Lock,
+  QrCode,
   ShieldCheck,
+  Smartphone,
+  Sparkles,
   Tag,
   Ticket,
   UserCheck,
 } from 'lucide-react'
+import { triggerHaptic } from '@/lib/haptics'
 import { calculateOrderAmounts } from '@/lib/pricing'
 import {
   formatISTDate,
@@ -27,11 +34,13 @@ import {
   type Profile,
   type VipTable,
 } from '@/lib/types'
+import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/toast'
+import { getPhotoFallback, StickerBadge, TapeStrip } from '@/components/shared/FlyerPrimitives'
 
 interface RazorpayConstructor {
   new (options: Record<string, unknown>): { open: () => void }
@@ -46,7 +55,7 @@ const attendeeFormSchema = z.object({
     .min(8, 'Enter a valid 10-digit Indian mobile number.')
     .max(20),
   ageAccepted: z.boolean().refine((v) => v === true, {
-    message: 'You must confirm the venue age requirement and refund terms.',
+    message: 'Confirm the venue age gate and refund terms.',
   }),
 })
 
@@ -65,6 +74,23 @@ interface CheckoutClientProps {
   gatewayFeeBps: number
   checkoutPath: string
 }
+
+const PAYMENT_METHODS = [
+  { id: 'upi', label: 'UPI (GPay / PhonePe)', Icon: Smartphone },
+  { id: 'card', label: 'Card', Icon: CreditCard },
+  { id: 'netbanking', label: 'Netbanking', Icon: Building2 },
+] as const
+
+const CONFETTI_PIECES = [
+  { left: '8%', color: '#FF5B1F', delay: '0ms', rotate: '-14deg' },
+  { left: '18%', color: '#E9FF3D', delay: '60ms', rotate: '18deg' },
+  { left: '29%', color: '#FF2E93', delay: '120ms', rotate: '-22deg' },
+  { left: '41%', color: '#E9FF3D', delay: '40ms', rotate: '10deg' },
+  { left: '53%', color: '#FF5B1F', delay: '100ms', rotate: '26deg' },
+  { left: '66%', color: '#F3EDE1', delay: '20ms', rotate: '-18deg' },
+  { left: '78%', color: '#FF2E93', delay: '90ms', rotate: '12deg' },
+  { left: '89%', color: '#E9FF3D', delay: '140ms', rotate: '-8deg' },
+] as const
 
 function getWindowRazorpay(): RazorpayConstructor | undefined {
   if (typeof window === 'undefined') return undefined
@@ -111,6 +137,7 @@ export function CheckoutClient({
   const [tierId, setTierId] = useState(selectedTier?.id || '')
   const [quantity, setQuantity] = useState(existingOrder?.quantity || initialQty || 1)
   const [inviteCode, setInviteCode] = useState(initialInviteCode)
+  const [payMethod, setPayMethod] = useState<'upi' | 'card' | 'netbanking'>('upi')
 
   const [discountInput, setDiscountInput] = useState(existingOrder?.discount_code || '')
   const [appliedDiscountCode, setAppliedDiscountCode] = useState<string | null>(
@@ -132,6 +159,8 @@ export function CheckoutClient({
   const [requestedOrder, setRequestedOrder] = useState<Order | null>(
     existingOrder && existingOrder.status === 'requested' ? existingOrder : null
   )
+  const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null)
+
   const [demoCheckoutReady, setDemoCheckoutReady] = useState(
     Boolean(existingOrder && existingOrder.status === 'pending' && demoMode)
   )
@@ -139,6 +168,7 @@ export function CheckoutClient({
   const [capturing, setCapturing] = useState(false)
   const [demoLoginBusy, setDemoLoginBusy] = useState(false)
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null)
+  const [coverErr, setCoverErr] = useState(false)
 
   const activeTier = event.tiers.find((t) => t.id === tierId) ?? selectedTier
 
@@ -157,7 +187,6 @@ export function CheckoutClient({
     },
   })
 
-  // Hold countdown timer
   useEffect(() => {
     if (!pendingOrder?.expires_at) {
       setSecondsLeft(null)
@@ -210,6 +239,7 @@ export function CheckoutClient({
   ])
 
   async function handleDemoAttendeeSignIn() {
+    triggerHaptic('tap')
     setDemoLoginBusy(true)
     try {
       const res = await fetch('/api/account', {
@@ -233,6 +263,7 @@ export function CheckoutClient({
 
   async function handleApplyDiscount() {
     if (!discountInput.trim()) return
+    triggerHaptic('tap')
     setDiscountBusy(true)
     try {
       const res = await fetch('/api/checkout', {
@@ -252,14 +283,16 @@ export function CheckoutClient({
       if (!res.ok) throw new Error(data.error || 'Invalid discount code')
       setAppliedDiscountCode(data.discount.code)
       setDiscountPaise(data.discountPaise)
+      triggerHaptic('success')
       toast({
         title: `Code ${data.discount.code} applied`,
-        description: `Saved ${moneyAlways(data.discountPaise)} on this booking.`,
+        description: `Saved ${moneyAlways(data.discountPaise)}`,
         variant: 'success',
       })
     } catch (error) {
       setAppliedDiscountCode(null)
       setDiscountPaise(0)
+      triggerHaptic('error')
       toast({
         title: 'Promo code not applied',
         description: error instanceof Error ? error.message : 'Check the code and minimum spend.',
@@ -272,6 +305,7 @@ export function CheckoutClient({
 
   async function handleVerifyReferral() {
     if (!referralInput.trim()) return
+    triggerHaptic('tap')
     setReferralBusy(true)
     try {
       const res = await fetch('/api/checkout', {
@@ -288,10 +322,7 @@ export function CheckoutClient({
         code: data.referralCode,
         promoterName: data.promoterName,
       })
-      toast({
-        title: `Promoter ${data.promoterName} credited`,
-        variant: 'success',
-      })
+      toast({ title: `Crediting ${data.promoterName}`, variant: 'success' })
     } catch (error) {
       setAppliedReferral(null)
       toast({
@@ -304,13 +335,18 @@ export function CheckoutClient({
     }
   }
 
+  function celebrateConfirmedOrder(order: Order) {
+    triggerHaptic('tear')
+    setConfirmedOrder(order)
+  }
+
   async function launchRazorpay(rzp: { key: string; orderId: string; amount: number }, order: Order) {
     const loaded = await loadRazorpayScript()
     const RazorpayCtor = getWindowRazorpay()
     if (!loaded || !RazorpayCtor) {
       toast({
         title: 'Razorpay Checkout could not load',
-        description: 'Check your network connection or disable script blockers.',
+        description: 'Check your network or script blockers.',
         variant: 'destructive',
       })
       return
@@ -320,28 +356,29 @@ export function CheckoutClient({
       key: rzp.key,
       amount: rzp.amount,
       currency: 'INR',
-      name: 'Afterhours Mumbai',
+      name: 'afterhours Mumbai',
       description: event.title,
       order_id: rzp.orderId,
+      method: {
+        upi: payMethod === 'upi',
+        card: payMethod === 'card',
+        netbanking: payMethod === 'netbanking',
+      },
       prefill: {
         name: vals.attendeeName,
         email: vals.attendeeEmail,
         contact: vals.attendeePhone,
       },
-      theme: { color: '#7c3aed' },
+      theme: { color: '#FF5B1F' },
       handler: () => {
-        toast({
-          title: 'Payment authorized',
-          description: 'Confirming your QR passes...',
-          variant: 'success',
-        })
-        router.push(`/account/tickets?order=${encodeURIComponent(order.id)}`)
+        celebrateConfirmedOrder(order)
       },
     })
     instance.open()
   }
 
   async function onSubmit(values: AttendeeFormValues) {
+    triggerHaptic('tap')
     setSubmitting(true)
     try {
       const payload = initialVipTable
@@ -379,20 +416,16 @@ export function CheckoutClient({
       const createdOrder = data.order as Order
 
       if (createdOrder.status === 'confirmed') {
-        toast({
-          title: 'Pass confirmed!',
-          description: 'Your signed QR ticket is ready in My Tickets.',
-          variant: 'success',
-        })
-        router.push(`/account/tickets?order=${encodeURIComponent(createdOrder.id)}`)
+        celebrateConfirmedOrder(createdOrder)
         return
       }
 
       if (createdOrder.status === 'requested') {
+        triggerHaptic('success')
         setRequestedOrder(createdOrder)
         toast({
-          title: 'Guestlist request submitted',
-          description: 'We will notify you once the host approves your spot.',
+          title: 'Guestlist request sent',
+          description: 'We will ping you once the host approves.',
           variant: 'success',
         })
         return
@@ -405,6 +438,7 @@ export function CheckoutClient({
         await launchRazorpay(data.razorpay, createdOrder)
       }
     } catch (error) {
+      triggerHaptic('error')
       toast({
         title: 'Booking could not be placed',
         description: error instanceof Error ? error.message : 'Please try again.',
@@ -417,6 +451,7 @@ export function CheckoutClient({
 
   async function handleDemoCapture() {
     if (!pendingOrder) return
+    triggerHaptic('tap')
     setCapturing(true)
     try {
       const res = await fetch('/api/checkout', {
@@ -429,13 +464,9 @@ export function CheckoutClient({
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Demo payment capture failed')
-      toast({
-        title: 'Payment captured (Demo Mode)',
-        description: 'Your QR tickets are issued.',
-        variant: 'success',
-      })
-      router.push(`/account/tickets?order=${encodeURIComponent(pendingOrder.id)}`)
+      celebrateConfirmedOrder(pendingOrder)
     } catch (error) {
+      triggerHaptic('error')
       toast({
         title: 'Payment failed',
         description: error instanceof Error ? error.message : 'Please try again.',
@@ -448,35 +479,33 @@ export function CheckoutClient({
 
   if (!viewer) {
     return (
-      <main className="mx-auto max-w-2xl px-4 py-16 sm:px-6">
-        <div className="space-y-6 rounded-[var(--radius-xl)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-8 text-center">
-          <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-glow)]">
+      <main className="mx-auto max-w-xl px-4 py-12">
+        <div className="flyer-card relative space-y-5 p-6 text-center">
+          <TapeStrip className="absolute -top-2.5 left-1/2 -translate-x-1/2" />
+          <div className="mx-auto flex size-12 items-center justify-center rounded-full border-2 border-[var(--ink)] bg-[var(--acid)] text-[var(--ink)]">
             <Lock aria-hidden="true" className="size-6" />
           </div>
-          <div className="space-y-2">
-            <h1 className="font-display text-2xl font-bold text-[var(--fg)]">
-              Sign in to complete checkout
-            </h1>
-            <p className="text-sm text-[var(--fg-muted)]">
-              Signed QR tickets and private-venue unlocks are tied to your verified Afterhours
-              account.
+          <div className="space-y-1.5">
+            <h1 className="font-poster text-3xl text-[var(--ink)]">SIGN IN TO LOCK PASS</h1>
+            <p className="text-sm font-medium text-[var(--ink)]/75">
+              Signed QR passes and private Mumbai addresses are tied to your account.
             </p>
           </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
+          <div className="flex flex-col gap-2.5">
             <Link
               href={`/auth?next=${encodeURIComponent(checkoutPath)}`}
-              className="inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-md)] bg-[var(--accent)] px-6 text-sm font-medium text-[var(--fg)] hover:bg-[var(--accent-glow)]"
+              className="inline-flex min-h-[50px] items-center justify-center rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-6 text-base font-extrabold text-[var(--ink)] uppercase shadow-[4px_4px_0_#000]"
             >
-              Sign in / Create account
+              Sign in / Create Account
             </Link>
             {demoMode ? (
               <Button
-                variant="outline"
+                variant="inverted"
                 size="lg"
                 loading={demoLoginBusy}
                 onClick={handleDemoAttendeeSignIn}
               >
-                Continue as Demo Attendee
+                One-Tap Demo Attendee (Aarav)
               </Button>
             ) : null}
           </div>
@@ -485,30 +514,102 @@ export function CheckoutClient({
     )
   }
 
+  /* Success -> Confetti + Perforated Ticket + QR Scan-Line + Haptic */
+  if (confirmedOrder) {
+    return (
+      <main className="relative mx-auto max-w-xl overflow-hidden px-4 py-8">
+        {/* Risograph confetti burst (hidden in reduced-motion) */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-44 overflow-hidden">
+          {CONFETTI_PIECES.map((c, idx) => (
+            <span
+              key={idx}
+              style={{
+                left: c.left,
+                backgroundColor: c.color,
+                animationDelay: c.delay,
+                transform: `rotate(${c.rotate})`,
+              }}
+              className="absolute top-2 h-3.5 w-2 animate-bounce rounded-[1px] border border-black"
+            />
+          ))}
+        </div>
+
+        <div className="flyer-card relative overflow-hidden p-5">
+          <TapeStrip className="absolute -top-2.5 left-1/2 -translate-x-1/2" />
+          <div className="space-y-2 text-center">
+            <StickerBadge tone="acid" tilt="-1.5deg">
+              <Sparkles aria-hidden="true" className="size-3.5" />
+              PASS ISSUED // IST
+            </StickerBadge>
+            <h1 className="font-poster text-4xl text-[var(--ink)]">YOU&apos;RE IN.</h1>
+            <p className="text-sm font-semibold text-[var(--ink)]/75">
+              {event.title} · {formatISTDate(event.starts_at, { short: true })}
+            </p>
+          </div>
+
+          {/* QR Scan-line visual */}
+          <div className="ticket-tear-seam mt-5 pt-5">
+            <div className="relative mx-auto flex size-44 flex-col items-center justify-center overflow-hidden rounded-[6px] border-2 border-[var(--ink)] bg-white p-3 shadow-[4px_4px_0_#0A0A0B]">
+              <QrCode aria-hidden="true" className="size-32 text-[var(--ink)]" strokeWidth={1.5} />
+              <div
+                aria-hidden="true"
+                className="qr-scan-beam pointer-events-none absolute inset-x-2 top-3 h-1 rounded-full bg-[var(--orange)] shadow-[0_0_10px_#FF5B1F]"
+              />
+            </div>
+            <p className="num mt-3 text-center text-xs font-bold text-[var(--ink)]">
+              ORDER #{confirmedOrder.id.slice(0, 12).toUpperCase()} · {moneyAlways(confirmedOrder.total_paise)}
+            </p>
+          </div>
+
+          <div className="mt-6 flex flex-col gap-2.5">
+            <Link
+              href={`/account/tickets?order=${encodeURIComponent(confirmedOrder.id)}`}
+              onClick={() => triggerHaptic('tap')}
+              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-6 text-base font-extrabold text-[var(--ink)] uppercase shadow-[4px_4px_0_#000]"
+            >
+              <Ticket aria-hidden="true" className="size-5" />
+              <span>Open My QR Ticket</span>
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </Link>
+            <Link
+              href="/events"
+              className="inline-flex min-h-[46px] items-center justify-center rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-transparent px-5 text-sm font-bold text-[var(--ink)] uppercase"
+            >
+              Back to Mumbai Flyers
+            </Link>
+          </div>
+        </div>
+      </main>
+    )
+  }
+
   if (requestedOrder) {
     return (
-      <main className="mx-auto max-w-2xl px-4 py-14 sm:px-6">
-        <div className="space-y-6 rounded-[var(--radius-xl)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-8">
-          <Badge variant="warning">Awaiting host approval</Badge>
-          <h1 className="font-display text-3xl font-bold text-[var(--fg)]">
-            Request sent for {event.title}
+      <main className="mx-auto max-w-xl px-4 py-10">
+        <div className="flyer-card relative space-y-5 p-6">
+          <TapeStrip className="absolute -top-2.5 left-1/2 -translate-x-1/2" />
+          <StickerBadge tone="orange" tilt="-1deg">
+            GUESTLIST REQUESTED
+          </StickerBadge>
+          <h1 className="font-poster text-3xl text-[var(--ink)]">
+            REQUEST SENT FOR {event.title}
           </h1>
-          <p className="text-sm leading-relaxed text-[var(--fg-muted)]">
-            The host reviews guestlist requests before unlocking payment and exact venue coordinates
-            in {event.area}. Track your request status anytime in My Tickets.
+          <p className="text-sm font-medium leading-relaxed text-[var(--ink)]/80">
+            The host reviews invites before unlocking payment and exact coordinates in {event.area}.
+            Track your status in My Tickets.
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-col gap-2.5 sm:flex-row">
             <Link
               href="/account/tickets"
-              className="inline-flex min-h-[44px] items-center rounded-[var(--radius-sm)] bg-[var(--accent)] px-5 text-sm font-medium text-[var(--fg)]"
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-5 text-sm font-extrabold text-[var(--ink)] uppercase shadow-[3px_3px_0_#000]"
             >
               Go to My Tickets
             </Link>
             <Link
               href={`/events/${event.slug}`}
-              className="inline-flex min-h-[44px] items-center rounded-[var(--radius-sm)] border border-[var(--border-bright)] px-5 text-sm font-medium text-[var(--fg)]"
+              className="inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-card)] border-2 border-[var(--ink)] px-5 text-sm font-bold text-[var(--ink)] uppercase"
             >
-              Back to event
+              Back to Flyer
             </Link>
           </div>
         </div>
@@ -521,65 +622,97 @@ export function CheckoutClient({
       ? `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`
       : null
 
+  const coverSrc = coverErr ? getPhotoFallback(event.id) : event.cover || getPhotoFallback(event.id)
+
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-6xl px-4 py-6 pb-20 sm:px-6 lg:px-8">
       <Link
         href={`/events/${event.slug}`}
-        className="mb-6 inline-flex min-h-[40px] items-center gap-2 text-sm text-[var(--fg-muted)] hover:text-[var(--fg)]"
+        className="mb-4 inline-flex min-h-[44px] items-center gap-2 font-mono text-xs font-bold text-[var(--fg-muted)] uppercase hover:text-[var(--fg)]"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
         <span>Back to {event.title}</span>
       </Link>
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_400px]">
-        {/* Left column: Attendee form & Payment step */}
-        <div className="space-y-6">
-          <div className="space-y-1">
-            <h1 className="font-display text-3xl font-bold text-[var(--fg)]">
-              {isVipMode ? 'Reserve VIP table' : 'Checkout'}
+      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+        {/* Left: Mobile-first Checkout Sheet Flow */}
+        <div className="space-y-5">
+          <div>
+            <StickerBadge tone="acid" tilt="-1deg" className="mb-2">
+              {demoMode ? 'DEMO CHECKOUT' : 'SECURE RAZORPAY'}
+            </StickerBadge>
+            <h1 className="font-poster text-4xl text-[var(--fg)]">
+              {isVipMode ? 'RESERVE VIP TABLE' : 'CHECKOUT PASS'}
             </h1>
-            <p className="text-sm text-[var(--fg-muted)]">
-              Booking as <span className="text-[var(--fg)]">{viewer.display_name}</span>. Tickets
-              are cryptographically signed for door scanning.
+            <p className="mt-1 text-sm text-[var(--fg-muted)]">
+              Booking as <strong className="text-[var(--fg)]">{viewer.display_name}</strong> ·
+              HMAC-SHA256 signed QR door pass.
             </p>
           </div>
 
           {pendingOrder ? (
-            <div className="space-y-5 rounded-[var(--radius-xl)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
+            <div className="flyer-card relative space-y-5 p-5">
+              <TapeStrip className="absolute -top-2.5 left-1/2 -translate-x-1/2" />
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-dashed border-[var(--paper-line)] pb-4">
                 <div>
-                  <Badge variant="info">Inventory reserved</Badge>
-                  <h2 className="mt-2 font-display text-xl font-bold text-[var(--fg)]">
-                    Complete payment
-                  </h2>
-                  <p className="num font-mono text-xs text-[var(--fg-muted)]">
-                    Order ID: {pendingOrder.id}
+                  <StickerBadge tone="orange" tilt="0deg">
+                    SPOT HELD
+                  </StickerBadge>
+                  <h2 className="font-poster mt-2 text-2xl text-[var(--ink)]">COMPLETE PAYMENT</h2>
+                  <p className="num text-xs font-semibold text-[var(--ink)]/70">
+                    ORDER: {pendingOrder.id}
                   </p>
                 </div>
                 {countdownLabel ? (
-                  <div className="flex items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--border-bright)] bg-[var(--bg)] px-3 py-2">
-                    <Clock aria-hidden="true" className="size-4 text-[var(--warning)]" />
-                    <span className="num font-mono text-sm font-semibold text-[var(--fg)]">
+                  <div className="flex items-center gap-2 rounded-[4px] border-2 border-[var(--ink)] bg-[var(--acid)] px-3 py-1.5">
+                    <Clock aria-hidden="true" className="size-4 text-[var(--ink)]" />
+                    <span className="num text-base font-extrabold text-[var(--ink)]">
                       {countdownLabel}
                     </span>
                   </div>
                 ) : null}
               </div>
 
+              {/* Payment method pills */}
+              <div className="space-y-2">
+                <p className="font-mono text-xs font-bold text-[var(--ink)]/70 uppercase">
+                  Payment Method
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {PAYMENT_METHODS.map(({ id, label, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap')
+                        setPayMethod(id)
+                      }}
+                      className={cn(
+                        'flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-[var(--radius-card)] border-2 border-[var(--ink)] px-2 text-center text-xs font-bold transition-colors',
+                        payMethod === id
+                          ? 'bg-[var(--acid)] text-[var(--ink)] shadow-[3px_3px_0_#0A0A0B]'
+                          : 'bg-white/70 text-[var(--ink)]/80 hover:bg-white'
+                      )}
+                    >
+                      <Icon aria-hidden="true" className="size-4" />
+                      <span className="line-clamp-1">{label.split(' ')[0]}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {secondsLeft === 0 ? (
-                <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--destructive)] bg-[color-mix(in_oklch,var(--destructive)_12%,transparent)] p-4 text-sm">
-                  <p className="font-medium text-[var(--fg)]">Hold window expired.</p>
-                  <Button variant="outline" onClick={() => setPendingOrder(null)}>
-                    Start fresh reservation
+                <div className="space-y-3 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[#FF3355]/20 p-4 text-sm text-[var(--ink)]">
+                  <p className="font-bold">Hold window expired.</p>
+                  <Button variant="inverted" onClick={() => setPendingOrder(null)}>
+                    Start Fresh Reservation
                   </Button>
                 </div>
               ) : demoCheckoutReady ? (
-                <div className="space-y-4">
-                  <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg)] p-4 text-xs leading-relaxed text-[var(--fg-muted)]">
-                    Demo Mode is active (no live Razorpay charge). Clicking{' '}
-                    <strong className="text-[var(--fg)]">Pay (demo)</strong> simulates an
-                    HMAC-verified capture, issues signed QR passes, and logs the organizer payout
-                    entry.
+                <div className="space-y-3">
+                  <div className="rounded-[4px] border border-[var(--ink)]/30 bg-white/60 p-3 text-xs font-medium text-[var(--ink)]/80">
+                    Demo Mode active — no real ₹ charge. Tapping below simulates HMAC-verified{' '}
+                    <strong>{payMethod.toUpperCase()}</strong> capture &amp; issues QR passes.
                   </div>
                   <Button
                     variant="primary"
@@ -588,8 +721,10 @@ export function CheckoutClient({
                     loading={capturing}
                     onClick={handleDemoCapture}
                   >
-                    <CheckCircle2 aria-hidden="true" className="size-4" />
-                    <span>Pay (demo) · {moneyAlways(pendingOrder.total_paise)}</span>
+                    <CheckCircle2 aria-hidden="true" className="size-5" />
+                    <span>
+                      Pay via {payMethod.toUpperCase()} (Demo) · {moneyAlways(pendingOrder.total_paise)}
+                    </span>
                   </Button>
                 </div>
               ) : (
@@ -609,20 +744,19 @@ export function CheckoutClient({
                     )
                   }
                 >
-                  Open Razorpay Checkout · {moneyAlways(pendingOrder.total_paise)}
+                  Pay via {payMethod.toUpperCase()} · {moneyAlways(pendingOrder.total_paise)}
                 </Button>
               )}
             </div>
           ) : (
             <form
               onSubmit={handleSubmit(onSubmit)}
-              className="space-y-6 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-6"
+              className="space-y-5 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 sm:p-6"
             >
-              {/* Tier & quantity selector if not VIP */}
               {!initialVipTable && event.tiers.length > 0 ? (
-                <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
+                <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
                   <div className="grid gap-1.5">
-                    <label htmlFor="tier-select" className="text-sm font-medium text-[var(--fg)]">
+                    <label htmlFor="tier-select" className="text-sm font-semibold text-[var(--fg)]">
                       Ticket tier
                     </label>
                     <select
@@ -632,7 +766,7 @@ export function CheckoutClient({
                         setTierId(e.target.value)
                         setQuantity(1)
                       }}
-                      className="min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--border-bright)] bg-[var(--bg)] px-3 text-sm text-[var(--fg)]"
+                      className="min-h-[48px] rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg)] px-3 text-base text-[var(--fg)]"
                     >
                       {event.tiers.map((t) => (
                         <option key={t.id} value={t.id} disabled={t.remaining <= 0}>
@@ -643,14 +777,14 @@ export function CheckoutClient({
                   </div>
 
                   <div className="grid gap-1.5">
-                    <label htmlFor="qty-select" className="text-sm font-medium text-[var(--fg)]">
+                    <label htmlFor="qty-select" className="text-sm font-semibold text-[var(--fg)]">
                       Quantity
                     </label>
                     <select
                       id="qty-select"
                       value={quantity}
                       onChange={(e) => setQuantity(Number(e.target.value))}
-                      className="num min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--border-bright)] bg-[var(--bg)] px-3 font-mono text-sm text-[var(--fg)]"
+                      className="num min-h-[48px] rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg)] px-3 text-base text-[var(--fg)]"
                     >
                       {Array.from(
                         {
@@ -673,10 +807,37 @@ export function CheckoutClient({
                 </div>
               ) : null}
 
-              {/* Attendee inputs */}
+              {/* Preferred payment method */}
+              <div className="space-y-2">
+                <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                  Pay With
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {PAYMENT_METHODS.map(({ id, label, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap')
+                        setPayMethod(id)
+                      }}
+                      className={cn(
+                        'flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-[var(--radius-card)] border px-2 text-xs font-bold transition-colors',
+                        payMethod === id
+                          ? 'border-[var(--ink)] bg-[var(--acid)] text-[var(--ink)] shadow-[3px_3px_0_#000]'
+                          : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                      )}
+                    >
+                      <Icon aria-hidden="true" className="size-4" />
+                      <span>{label.split(' ')[0]}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
-                  label="Attendee full name"
+                  label="Door list full name"
                   required
                   error={errors.attendeeName?.message}
                   {...register('attendeeName')}
@@ -691,7 +852,7 @@ export function CheckoutClient({
               </div>
 
               <Input
-                label="Email for QR pass delivery"
+                label="Email for QR pass"
                 type="email"
                 placeholder="you@example.com"
                 error={errors.attendeeEmail?.message}
@@ -707,24 +868,22 @@ export function CheckoutClient({
                 />
               ) : null}
 
-              {/* Promo & Referral codes */}
-              <div className="grid gap-4 border-t border-[var(--border)] pt-5 sm:grid-cols-2">
+              <div className="grid gap-4 border-t border-[var(--line)] pt-4 sm:grid-cols-2">
                 {!initialVipTable ? (
                   <div className="space-y-1.5">
-                    <label htmlFor="promo-code" className="text-sm font-medium text-[var(--fg)]">
-                      Discount code
+                    <label htmlFor="promo-code" className="text-sm font-semibold text-[var(--fg)]">
+                      Promo code
                     </label>
                     <div className="flex gap-2">
                       <input
                         id="promo-code"
                         value={discountInput}
                         onChange={(e) => setDiscountInput(e.target.value.toUpperCase())}
-                        placeholder="AFTER10 / BANDRA200"
-                        className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-bright)] bg-[var(--bg)] px-3 font-mono text-xs text-[var(--fg)]"
+                        placeholder="AFTER10"
+                        className="min-h-[48px] w-full rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg)] px-3 font-mono text-base text-[var(--fg)]"
                       />
                       <Button
                         variant="outline"
-                        size="sm"
                         loading={discountBusy}
                         onClick={handleApplyDiscount}
                       >
@@ -735,20 +894,19 @@ export function CheckoutClient({
                 ) : null}
 
                 <div className="space-y-1.5">
-                  <label htmlFor="ref-code" className="text-sm font-medium text-[var(--fg)]">
-                    Promoter referral code (optional)
+                  <label htmlFor="ref-code" className="text-sm font-semibold text-[var(--fg)]">
+                    Promoter code (optional)
                   </label>
                   <div className="flex gap-2">
                     <input
                       id="ref-code"
                       value={referralInput}
                       onChange={(e) => setReferralInput(e.target.value.toUpperCase())}
-                      placeholder="e.g. KABIR20"
-                      className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border-bright)] bg-[var(--bg)] px-3 font-mono text-xs text-[var(--fg)]"
+                      placeholder="KABIR20"
+                      className="min-h-[48px] w-full rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg)] px-3 font-mono text-base text-[var(--fg)]"
                     />
                     <Button
                       variant="outline"
-                      size="sm"
                       loading={referralBusy}
                       onClick={handleVerifyReferral}
                     >
@@ -756,7 +914,7 @@ export function CheckoutClient({
                     </Button>
                   </div>
                   {appliedReferral ? (
-                    <p className="inline-flex items-center gap-1 text-xs text-[var(--success)]">
+                    <p className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--acid)]">
                       <UserCheck aria-hidden="true" className="size-3.5" />
                       Crediting {appliedReferral.promoterName}
                     </p>
@@ -765,101 +923,91 @@ export function CheckoutClient({
               </div>
 
               <Checkbox
-                label={`I confirm I am ${event.age_restriction > 0 ? `${event.age_restriction}+` : 'eligible'} and accept the Afterhours terms & refund policy`}
-                description="Valid government ID is checked at the venue gate."
+                label={`I confirm I am ${event.age_restriction > 0 ? `${event.age_restriction}+` : 'eligible'} and accept the venue rules & refund policy`}
+                description="Government ID required at door check-in."
                 error={errors.ageAccepted?.message}
                 {...register('ageAccepted')}
               />
 
               <Button type="submit" variant="primary" size="lg" fullWidth loading={submitting}>
-                <Ticket aria-hidden="true" className="size-4" />
+                <Ticket aria-hidden="true" className="size-5" />
                 <span>
                   {event.approval_required && existingOrder?.status !== 'approved'
-                    ? 'Submit guestlist request'
+                    ? 'Submit Guestlist Request'
                     : liveBreakdown.totalPaise === 0
-                      ? 'Confirm free RSVP'
-                      : `Reserve & continue · ${moneyAlways(liveBreakdown.totalPaise)}`}
+                      ? 'Confirm Free RSVP'
+                      : `Reserve & Pay · ${moneyAlways(liveBreakdown.totalPaise)}`}
                 </span>
               </Button>
             </form>
           )}
         </div>
 
-        {/* Right column: Exact Integer-Paise Summary */}
+        {/* Right: Perforated Paper Receipt Stub */}
         <aside className="lg:sticky lg:top-24 lg:self-start">
-          <div className="space-y-5 rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
-            <div className="flex gap-3.5 border-b border-[var(--border)] pb-4">
-              <div className="relative size-16 shrink-0 overflow-hidden rounded-[var(--radius-md)] bg-[var(--bg-raised)]">
+          <div className="flyer-card relative space-y-4 p-5">
+            <TapeStrip className="absolute -top-2.5 left-1/2 -translate-x-1/2" />
+
+            <div className="flex gap-3 border-b-2 border-dashed border-[var(--paper-line)] pb-4">
+              <div className="relative size-16 shrink-0 overflow-hidden rounded-[4px] border-2 border-[var(--ink)] bg-[var(--ink)]">
                 <Image
-                  src={event.cover}
+                  src={coverSrc}
                   alt={event.title}
                   fill
                   sizes="64px"
+                  onError={() => setCoverErr(true)}
                   className="object-cover"
                 />
               </div>
               <div className="min-w-0">
-                <p className="font-display text-base font-semibold text-[var(--fg)]">
-                  {event.title}
-                </p>
-                <p className="num mt-0.5 font-mono text-xs text-[var(--fg-muted)]">
+                <p className="font-poster text-xl text-[var(--ink)]">{event.title}</p>
+                <p className="num mt-0.5 text-xs font-bold text-[var(--ink)]/70">
                   {formatISTDate(event.starts_at, { short: true })} · {event.area}
                 </p>
               </div>
             </div>
 
-            <div className="space-y-2.5 text-sm">
-              <div className="flex items-center justify-between text-[var(--fg-muted)]">
+            <div className="space-y-2.5 text-sm font-semibold text-[var(--ink)]">
+              <div className="flex items-center justify-between">
                 <span>
                   {initialVipTable
                     ? `${initialVipTable.name} (Deposit)`
                     : `${activeTier?.name || 'Pass'} × ${quantity}`}
                 </span>
-                <span className="num font-mono text-[var(--fg)]">
-                  {moneyAlways(liveBreakdown.subtotalPaise)}
-                </span>
+                <span className="num">{moneyAlways(liveBreakdown.subtotalPaise)}</span>
               </div>
 
               {liveBreakdown.discountPaise > 0 ? (
-                <div className="flex items-center justify-between text-[var(--success)]">
+                <div className="flex items-center justify-between text-[#15803D]">
                   <span className="inline-flex items-center gap-1">
                     <Tag aria-hidden="true" className="size-3.5" />
-                    Discount ({appliedDiscountCode})
+                    Promo ({appliedDiscountCode})
                   </span>
-                  <span className="num font-mono">
-                    -{moneyAlways(liveBreakdown.discountPaise)}
-                  </span>
+                  <span className="num">-{moneyAlways(liveBreakdown.discountPaise)}</span>
                 </div>
               ) : null}
 
-              <div className="flex items-center justify-between text-xs text-[var(--fg-muted)]">
-                <span>Platform fee (included in ticket)</span>
-                <span className="num font-mono">
-                  {moneyAlways(liveBreakdown.platformFeePaise)}
-                </span>
+              <div className="flex items-center justify-between text-xs text-[var(--ink)]/70">
+                <span>Platform fee (included)</span>
+                <span className="num">{moneyAlways(liveBreakdown.platformFeePaise)}</span>
               </div>
 
-              <div className="flex items-center justify-between text-[var(--fg-muted)]">
-                <span>Payment gateway fee</span>
-                <span className="num font-mono text-[var(--fg)]">
-                  {moneyAlways(liveBreakdown.gatewayFeePaise)}
-                </span>
+              <div className="flex items-center justify-between text-[var(--ink)]/80">
+                <span>Gateway fee</span>
+                <span className="num">{moneyAlways(liveBreakdown.gatewayFeePaise)}</span>
               </div>
 
-              <div className="flex items-center justify-between border-t border-[var(--border)] pt-3">
-                <span className="font-display text-base font-bold text-[var(--fg)]">Total</span>
-                <span className="num font-mono text-xl font-bold text-[var(--fg)]">
+              <div className="ticket-tear-seam flex items-center justify-between pt-4">
+                <span className="font-poster text-xl">TOTAL</span>
+                <span className="num text-2xl font-extrabold">
                   {moneyAlways(liveBreakdown.totalPaise)}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg)] p-3.5 text-xs text-[var(--fg-muted)]">
-              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--accent-glow)]" />
-              <span>
-                All pricing is calculated server-side in integer paise. QR passes are HMAC-SHA256
-                signed.
-              </span>
+            <div className="flex items-start gap-2 rounded-[4px] border border-[var(--ink)]/25 bg-white/55 p-3 text-xs font-medium text-[var(--ink)]/80">
+              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--orange)]" />
+              <span>Server-side paise calculation · HMAC-SHA256 signed QR passes.</span>
             </div>
           </div>
         </aside>

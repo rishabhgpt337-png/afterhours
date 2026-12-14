@@ -14,6 +14,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
+import { triggerHaptic } from '@/lib/haptics'
 import { DashboardShell, type DashboardNavItem } from '@/components/layout/DashboardShell'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -28,24 +29,24 @@ export function getClubNavItems(vipPendingCount = 0): DashboardNavItem[] {
     {
       href: '/club',
       label: 'Overview',
-      icon: <Building2 className="size-4" strokeWidth={1.5} />,
+      icon: <Building2 className="size-4" strokeWidth={1.75} />,
       badgeCount: vipPendingCount,
       badgeLabel: 'pending VIP requests',
     },
     {
       href: '/club/analytics',
       label: 'Analytics',
-      icon: <BarChart3 className="size-4" strokeWidth={1.5} />,
+      icon: <BarChart3 className="size-4" strokeWidth={1.75} />,
     },
     {
       href: '/club/payouts',
       label: 'Payouts & Staff',
-      icon: <CreditCard className="size-4" strokeWidth={1.5} />,
+      icon: <CreditCard className="size-4" strokeWidth={1.75} />,
     },
     {
       href: '/club/onboarding',
       label: 'Venue & KYC',
-      icon: <ShieldCheck className="size-4" strokeWidth={1.5} />,
+      icon: <ShieldCheck className="size-4" strokeWidth={1.75} />,
     },
   ]
 }
@@ -119,6 +120,7 @@ export function ClubOverviewClient({
     orderId: string,
     decision: 'approve' | 'confirm' | 'decline'
   ) => {
+    triggerHaptic('tap')
     setBusyOrderId(orderId)
     try {
       const res = await fetch('/api/club', {
@@ -133,6 +135,7 @@ export function ClubOverviewClient({
           r.order_id === orderId ? { ...r, status: data.status ?? r.status } : r
         )
       )
+      triggerHaptic('success')
       toast({
         title: `VIP reservation ${data.status || decision}`,
         variant: decision === 'decline' ? 'default' : 'success',
@@ -165,11 +168,11 @@ export function ClubOverviewClient({
       >
         <EmptyState
           title="No club registered yet"
-          description="Complete venue verification & Razorpay Route onboarding to unlock VIP table management, staff scanners, and analytics."
+          description="Complete venue verification & Razorpay Route onboarding to unlock VIP table management and analytics."
           action={
             <div className="flex flex-wrap gap-2">
               <Link href="/club/onboarding">
-                <Button variant="inverted">Start Club Onboarding</Button>
+                <Button variant="primary">Start Club Onboarding</Button>
               </Link>
               {demoMode ? (
                 <Button variant="outline" loading={switchingDemo} onClick={switchToClubDemo}>
@@ -199,9 +202,9 @@ export function ClubOverviewClient({
             </Button>
           </Link>
           <Link href="/host/events/new">
-            <Button size="sm" variant="inverted">
+            <Button size="sm" variant="primary">
               <Plus aria-hidden="true" className="size-4" />
-              Create Club Event
+              New Club Night
             </Button>
           </Link>
         </div>
@@ -212,38 +215,37 @@ export function ClubOverviewClient({
           <StatCard label="Gross club revenue" value={moneyAlways(totalGrossPaise)} lead />
           <StatCard label="Tickets issued" value={totalSold.toLocaleString('en-IN')} />
           <StatCard
-            label="VIP table bookings"
+            label="VIP bookings"
             value={confirmedVipCount}
-            delta={pendingVipCount > 0 ? `${pendingVipCount} pending action` : 'All confirmed'}
+            delta={pendingVipCount > 0 ? `${pendingVipCount} pending` : 'Clear'}
             deltaTone={pendingVipCount > 0 ? 'negative' : 'neutral'}
           />
-          <StatCard label="Active venues" value={clubs.length} />
+          <StatCard label="Active rooms" value={clubs.length} />
         </StatStrip>
 
-        {/* Quick Venue Cards */}
-        <div className="grid gap-4 md:grid-cols-2">
+        {/* Venue Cards */}
+        <div className="grid gap-3 md:grid-cols-2">
           {clubs.map((club) => (
             <div
               key={club.id}
-              className="flex items-center justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-4"
+              className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 shadow-[4px_4px_0_#000]"
             >
               <div className="flex min-w-0 items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={club.cover}
                   alt={club.name}
-                  className="size-12 shrink-0 rounded-[var(--radius-sm)] object-cover"
+                  className="size-12 shrink-0 rounded-[4px] border border-[var(--border-bright)] object-cover"
                 />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h2 className="truncate font-display text-base font-semibold text-[var(--fg)]">
-                      {club.name}
-                    </h2>
+                    <h2 className="font-poster truncate text-xl text-[var(--fg)]">{club.name}</h2>
                     <Badge variant={club.verification_status === 'verified' ? 'success' : 'warning'}>
                       {club.verification_status}
                     </Badge>
                   </div>
                   <p className="truncate text-xs text-[var(--fg-muted)]">
-                    {club.area} · {club.subscription_tier.toUpperCase()} ({(club.commission_bps / 100).toFixed(1)}% fee)
+                    {club.area} · {club.subscription_tier.toUpperCase()} ({(club.commission_bps / 100).toFixed(1)}%)
                   </p>
                 </div>
               </div>
@@ -256,128 +258,75 @@ export function ClubOverviewClient({
           ))}
         </div>
 
-        {/* Upcoming & Past Club Events */}
-        <section className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)]">
-          <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
-            <div>
-              <h2 className="font-display text-base font-semibold text-[var(--fg)]">
-                Club Events
-              </h2>
-              <p className="text-xs text-[var(--fg-muted)]">
-                Open an event to manage VIP tables, promoters, discount codes, and door check-in.
-              </p>
-            </div>
-            <span className="num text-xs text-[var(--fg-muted)]">{events.length} events</span>
+        {/* Card-ified Club Events */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-poster text-2xl text-[var(--fg)]">CLUB EVENTS ({events.length})</h2>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-left text-xs font-normal text-[var(--fg-muted)]">
-                  <th className="px-5 py-2.5 font-normal">Event</th>
-                  <th className="px-4 py-2.5 font-normal">Venue</th>
-                  <th className="px-4 py-2.5 font-normal">Starts (IST)</th>
-                  <th className="num px-4 py-2.5 font-normal">Sold / Cap</th>
-                  <th className="num px-4 py-2.5 font-normal">Gross</th>
-                  <th className="px-5 py-2.5 text-right font-normal">Manage</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {events.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-8 text-center text-xs text-[var(--fg-muted)]">
-                      No club events created yet.
-                    </td>
-                  </tr>
-                ) : (
-                  events.map((ev) => (
-                    <tr key={ev.id} className="hover:bg-[var(--bg-raised)]/40">
-                      <td className="px-5 py-3.5">
-                        <Link
-                          href={`/club/events/${ev.id}`}
-                          className="font-medium text-[var(--fg)] hover:underline"
-                        >
-                          {ev.title}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-[var(--fg-muted)]">
-                        {ev.club_name || ev.venue_name}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-[var(--fg-muted)] whitespace-nowrap">
-                        {formatISTDate(ev.starts_at)}
-                      </td>
-                      <td className="num px-4 py-3.5 text-[var(--fg)]">
-                        {ev.sold_count} <span className="text-[var(--fg-muted)]">/ {ev.max_capacity}</span>
-                      </td>
-                      <td className="num px-4 py-3.5 text-[var(--fg)]">
+          {events.length === 0 ? (
+            <EmptyState title="No club events created yet" />
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {events.map((ev) => (
+                <div
+                  key={ev.id}
+                  className="flex flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4"
+                >
+                  <div>
+                    <Link
+                      href={`/club/events/${ev.id}`}
+                      className="font-poster text-xl text-[var(--fg)] hover:text-[var(--orange)]"
+                    >
+                      {ev.title}
+                    </Link>
+                    <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
+                      {ev.club_name || ev.venue_name} · {formatISTDate(ev.starts_at, { short: true })}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-[var(--line)] pt-3">
+                    <div className="flex gap-4 text-xs">
+                      <span className="num font-bold text-[var(--fg)]">
+                        {ev.sold_count}/{ev.max_capacity} sold
+                      </span>
+                      <span className="num font-bold text-[var(--acid)]">
                         {moneyAlways(ev.gross_paise)}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <Link href={`/club/events/${ev.id}`}>
-                          <Button size="sm" variant="outline">
-                            Manage
-                            <ArrowUpRight aria-hidden="true" className="size-3.5" />
-                          </Button>
-                        </Link>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                      </span>
+                    </div>
+                    <Link href={`/club/events/${ev.id}`}>
+                      <Button size="sm" variant="inverted">
+                        Manage
+                        <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
-        {/* VIP Table Requests Inbox */}
-        <section className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)]">
-          <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
-            <div>
-              <h2 className="font-display text-base font-semibold text-[var(--fg)]">
-                VIP Table Reservations Inbox
-              </h2>
-              <p className="text-xs text-[var(--fg-muted)]">
-                Approve, confirm bottle deposits, or decline incoming VIP requests.
-              </p>
-            </div>
-            <span className="num text-xs text-[var(--fg-muted)]">{vipRequests.length} bookings</span>
+        {/* Card-ified VIP Table Rows */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-poster text-2xl text-[var(--fg)]">
+              VIP TABLE REQUESTS ({vipRequests.length})
+            </h2>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-left text-xs font-normal text-[var(--fg-muted)]">
-                  <th className="px-5 py-2.5 font-normal">Guest</th>
-                  <th className="px-4 py-2.5 font-normal">Table &amp; Venue</th>
-                  <th className="px-4 py-2.5 font-normal">Status</th>
-                  <th className="num px-4 py-2.5 font-normal">Min Spend</th>
-                  <th className="num px-4 py-2.5 font-normal">Deposit</th>
-                  <th className="px-5 py-2.5 text-right font-normal">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {vipRequests.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-8 text-center text-xs text-[var(--fg-muted)]">
-                      No VIP table requests yet.
-                    </td>
-                  </tr>
-                ) : (
-                  vipRequests.map((req) => (
-                    <tr key={req.order_id} className="hover:bg-[var(--bg-raised)]/40">
-                      <td className="px-5 py-3.5">
-                        <p className="font-medium text-[var(--fg)]">{req.guest_name}</p>
-                        <p className="text-xs text-[var(--fg-muted)]">
-                          {req.guest_phone || req.guest_instagram || req.order_id}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <p className="text-xs font-medium text-[var(--fg)]">{req.table_name}</p>
-                        <p className="text-xs text-[var(--fg-muted)]">
-                          {req.club_name}
-                          {req.event_title ? ` · ${req.event_title}` : ''}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5">
+          {vipRequests.length === 0 ? (
+            <EmptyState title="No VIP table requests yet" />
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {vipRequests.map((req) => (
+                <div
+                  key={req.order_id}
+                  className="flex flex-col justify-between gap-3 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 shadow-[4px_4px_0_#000]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-[var(--fg)]">{req.guest_name}</span>
                         <Badge
                           variant={
                             req.status === 'confirmed'
@@ -389,45 +338,48 @@ export function ClubOverviewClient({
                         >
                           {req.status}
                         </Badge>
-                      </td>
-                      <td className="num px-4 py-3.5 text-[var(--fg-muted)]">
-                        {moneyAlways(req.min_spend_paise)}
-                      </td>
-                      <td className="num px-4 py-3.5 text-[var(--fg)]">
-                        {moneyAlways(req.total_paise)}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {req.status !== 'confirmed' && req.status !== 'declined' ? (
-                            <Button
-                              size="sm"
-                              variant="inverted"
-                              loading={busyOrderId === req.order_id}
-                              onClick={() => void handleVipDecision(req.order_id, 'confirm')}
-                            >
-                              <Check aria-hidden="true" className="size-3.5" />
-                              Confirm
-                            </Button>
-                          ) : null}
-                          {req.status !== 'declined' ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busyOrderId === req.order_id}
-                              onClick={() => void handleVipDecision(req.order_id, 'decline')}
-                            >
-                              <X aria-hidden="true" className="size-3.5" />
-                              Decline
-                            </Button>
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                      <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
+                        {req.table_name} · {req.club_name}
+                        {req.event_title ? ` · ${req.event_title}` : ''}
+                      </p>
+                      <p className="num mt-1 text-xs text-[var(--fg-muted)]">
+                        Min spend {moneyAlways(req.min_spend_paise)} · Deposit{' '}
+                        <strong className="text-[var(--acid)]">{moneyAlways(req.total_paise)}</strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  {req.status !== 'declined' ? (
+                    <div className="flex gap-2">
+                      {req.status !== 'confirmed' ? (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          className="flex-1"
+                          loading={busyOrderId === req.order_id}
+                          onClick={() => void handleVipDecision(req.order_id, 'confirm')}
+                        >
+                          <Check aria-hidden="true" className="size-4" />
+                          Confirm
+                        </Button>
+                      ) : null}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="flex-1"
+                        disabled={busyOrderId === req.order_id}
+                        onClick={() => void handleVipDecision(req.order_id, 'decline')}
+                      >
+                        <X aria-hidden="true" className="size-4" />
+                        Decline
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </DashboardShell>

@@ -7,14 +7,17 @@ import {
   ArrowRight,
   KeyRound,
   Mail,
+  Phone,
   ShieldCheck,
   Sparkles,
   UserCheck,
 } from 'lucide-react'
+import { triggerHaptic } from '@/lib/haptics'
 import type { DemoPersona, Profile, UserRole } from '@/lib/types'
-import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Panel } from '@/components/ui'
+import { Button, Input, Panel } from '@/components/ui'
 import { useToast } from '@/components/ui/toast'
 import { cn } from '@/lib/utils'
+import { StickerBadge, TapeStrip } from '@/components/shared/FlyerPrimitives'
 
 const ROLE_HOME: Record<UserRole, string> = {
   attendee: '/events',
@@ -45,7 +48,9 @@ export function AuthClient({
   const router = useRouter()
   const { toast } = useToast()
 
+  const [authTab, setAuthTab] = useState<'email' | 'phone'>('email')
   const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
   const [otp, setOtp] = useState('')
   const [otpSent, setOtpSent] = useState(false)
   const [loadingAction, setLoadingAction] = useState<string | null>(null)
@@ -59,6 +64,14 @@ export function AuthClient({
   async function handleSendEmail(e: FormEvent) {
     e.preventDefault()
     setFormError(null)
+    if (authTab === 'phone') {
+      if (!phone.trim() || phone.trim().length < 10) {
+        setFormError('Enter your 10-digit Indian mobile number.')
+        return
+      }
+      setFormError('Phone SMS OTP requires live Supabase SMS configuration. Use Email OTP or Demo Flyer Logins below.')
+      return
+    }
     if (!email.trim()) {
       setFormError('Enter your email address.')
       return
@@ -75,7 +88,7 @@ export function AuthClient({
       setOtpSent(true)
       toast({
         title: 'Verification code sent',
-        description: data.message || 'Check your inbox for a 6-digit code or magic link.',
+        description: data.message || 'Check your inbox for a 6-digit code.',
         variant: 'success',
       })
     } catch (err) {
@@ -101,7 +114,8 @@ export function AuthClient({
       })
       const data = (await res.json()) as { error?: string }
       if (!res.ok) throw new Error(data.error || 'Verification failed.')
-      toast({ title: 'Signed in', description: 'Welcome back to Afterhours.', variant: 'success' })
+      triggerHaptic('success')
+      toast({ title: 'Signed in', description: 'Welcome to afterhours.', variant: 'success' })
       router.push(safeNext || '/account/tickets')
       router.refresh()
     } catch (err) {
@@ -130,6 +144,7 @@ export function AuthClient({
   }
 
   async function handleDemoLogin(persona: DemoPersona) {
+    triggerHaptic('tap')
     setFormError(null)
     setLoadingAction(persona.id)
     try {
@@ -141,9 +156,10 @@ export function AuthClient({
       const data = (await res.json()) as { error?: string }
       if (!res.ok) throw new Error(data.error || 'Demo sign-in failed.')
 
+      triggerHaptic('success')
       toast({
         title: `Signed in as ${persona.displayName}`,
-        description: `${persona.label} workspace active`,
+        description: `${persona.label} active`,
         variant: 'success',
       })
       const destination = safeNext || ROLE_HOME[persona.role] || '/events'
@@ -157,62 +173,79 @@ export function AuthClient({
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Badge variant="accent">Afterhours Mumbai</Badge>
-            {demoMode ? (
-              <Badge variant="info">
-                <ShieldCheck aria-hidden="true" className="size-3.5" />
-                Demo Mode Active
-              </Badge>
-            ) : null}
-          </div>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--fg)] sm:text-4xl">
-            Sign in to Afterhours
-          </h1>
-          <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
-            Access your QR passes, private guestlist invites, VIP tables, and organizer workspace.
-          </p>
+    <main className="mx-auto w-full max-w-lg px-4 py-6 pb-20 sm:py-10">
+      <div className="mb-6 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <StickerBadge tone="acid" tilt="-1deg">
+            afterhours BOM
+          </StickerBadge>
+          {demoMode ? (
+            <StickerBadge tone="orange" tilt="1deg">
+              <ShieldCheck aria-hidden="true" className="size-3.5" />
+              DEMO MODE
+            </StickerBadge>
+          ) : null}
         </div>
+        <h1 className="font-poster text-4xl text-[var(--fg)] sm:text-5xl">
+          SIGN IN FOR PASSES
+        </h1>
+        <p className="text-base text-[var(--fg-muted)]">
+          QR tickets, private house party coordinates, and host tools.
+        </p>
+
         {currentUser ? (
-          <div className="inline-flex items-center gap-2 rounded-[var(--radius-full)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs text-[var(--fg-muted)]">
-            <UserCheck aria-hidden="true" className="size-4 text-[var(--success)]" />
-            <span>
-              Active: <strong className="font-medium text-[var(--fg)]">{currentUser.display_name}</strong>
-            </span>
+          <div className="inline-flex items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--acid)]/50 bg-[var(--acid)]/10 px-3 py-1.5 text-xs font-bold text-[var(--acid)]">
+            <UserCheck aria-hidden="true" className="size-4" />
+            <span>Active: {currentUser.display_name}</span>
           </div>
         ) : null}
       </div>
 
       {formError ? (
-        <Panel className="mb-6 flex items-start gap-3 border-[color-mix(in_oklch,var(--destructive)_45%,var(--border))] bg-[color-mix(in_oklch,var(--destructive)_10%,var(--bg-elevated))]">
-          <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--destructive)]" />
+        <Panel className="mb-5 flex items-start gap-3 border-[#FF3355] bg-[#FF3355]/10">
+          <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[#FF3355]" />
           <p className="text-sm text-[var(--fg)]">{formError}</p>
         </Panel>
       ) : null}
 
-      <div className={cn('grid gap-6', demoMode ? 'lg:grid-cols-[1fr_1.35fr]' : 'mx-auto max-w-md')}>
-        {/* Standard Email OTP & Google OAuth */}
-        <Card className="h-fit">
-          <CardHeader>
-            <CardTitle>Email &amp; OAuth</CardTitle>
-            <CardDescription>
-              {demoMode
-                ? 'Live email OTP and Google OAuth activate automatically when Supabase Auth credentials are configured.'
-                : 'Sign in with a 6-digit email verification code, magic link, or Google.'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            {demoMode && !hasSupabase ? (
-              <div className="rounded-[var(--radius-sm)] border border-[var(--border-bright)] bg-[var(--bg-raised)] p-3.5 text-xs leading-relaxed text-[var(--fg-muted)]">
-                Running in local Demo Mode without external Supabase Auth keys. Use any one-click
-                Mumbai persona on the right to test every role end-to-end.
-              </div>
-            ) : null}
+      <div className="grid gap-7">
+        {/* Single-column OTP + Phone + Google */}
+        <section className="rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-5 shadow-[5px_5px_0_#000]">
+          <div className="mb-4 grid grid-cols-2 gap-2 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg)] p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthTab('email')
+                setFormError(null)
+              }}
+              className={cn(
+                'min-h-[44px] rounded-[4px] font-mono text-xs font-bold uppercase transition-colors',
+                authTab === 'email'
+                  ? 'bg-[var(--orange)] text-[var(--ink)]'
+                  : 'text-[var(--fg-muted)]'
+              )}
+            >
+              Email OTP
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthTab('phone')
+                setFormError(null)
+              }}
+              className={cn(
+                'min-h-[44px] rounded-[4px] font-mono text-xs font-bold uppercase transition-colors',
+                authTab === 'phone'
+                  ? 'bg-[var(--orange)] text-[var(--ink)]'
+                  : 'text-[var(--fg-muted)]'
+              )}
+            >
+              Phone (+91)
+            </button>
+          </div>
 
-            <form onSubmit={otpSent ? handleVerifyOtp : handleSendEmail} className="grid gap-3">
+          <form onSubmit={otpSent ? handleVerifyOtp : handleSendEmail} className="grid gap-4">
+            {authTab === 'email' ? (
               <Input
                 type="email"
                 label="Email address"
@@ -223,88 +256,98 @@ export function AuthClient({
                 leadingIcon={<Mail className="size-4" />}
                 required
               />
+            ) : (
+              <Input
+                type="tel"
+                label="Mumbai / India mobile"
+                placeholder="+91 98200 00000"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                disabled={demoMode || Boolean(loadingAction)}
+                leadingIcon={<Phone className="size-4" />}
+                required
+              />
+            )}
 
-              {otpSent ? (
-                <Input
-                  type="text"
-                  inputMode="numeric"
-                  label="6-digit verification code"
-                  placeholder="123456"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  disabled={demoMode || Boolean(loadingAction)}
-                  leadingIcon={<KeyRound className="size-4" />}
-                  className="font-mono tracking-widest"
-                  required
-                />
-              ) : null}
-
-              <Button
-                type="submit"
-                variant="primary"
-                fullWidth
-                disabled={demoMode}
-                loading={loadingAction === 'email' || loadingAction === 'otp'}
-              >
-                {otpSent ? 'Verify code & sign in' : 'Send OTP / Magic Link'}
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </Button>
-
-              {otpSent ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setOtpSent(false)
-                    setOtp('')
-                  }}
-                >
-                  Use a different email
-                </Button>
-              ) : null}
-            </form>
-
-            {hasSupabase && !demoMode ? (
-              <>
-                <div className="relative flex items-center py-1">
-                  <div className="flex-grow border-t border-[var(--border)]" />
-                  <span className="px-3 text-xs text-[var(--fg-subtle)]">or</span>
-                  <div className="flex-grow border-t border-[var(--border)]" />
-                </div>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  fullWidth
-                  onClick={handleGoogleLogin}
-                  loading={loadingAction === 'google'}
-                >
-                  Continue with Google
-                </Button>
-              </>
+            {otpSent ? (
+              <Input
+                type="text"
+                inputMode="numeric"
+                label="6-digit code"
+                placeholder="123456"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value)}
+                disabled={demoMode || Boolean(loadingAction)}
+                leadingIcon={<KeyRound className="size-4" />}
+                className="font-mono tracking-widest"
+                required
+              />
             ) : null}
-          </CardContent>
-        </Card>
 
-        {/* One-Click Demo Sign-In */}
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              fullWidth
+              disabled={demoMode}
+              loading={loadingAction === 'email' || loadingAction === 'otp'}
+            >
+              <span>
+                {demoMode
+                  ? 'Use Demo Flyer Buttons Below'
+                  : otpSent
+                    ? 'Verify & Sign In'
+                    : 'Send OTP'}
+              </span>
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </Button>
+
+            {otpSent ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setOtpSent(false)
+                  setOtp('')
+                }}
+              >
+                Use a different email
+              </Button>
+            ) : null}
+          </form>
+
+          {hasSupabase && !demoMode ? (
+            <div className="mt-4 space-y-3 border-t border-[var(--line)] pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                fullWidth
+                onClick={handleGoogleLogin}
+                loading={loadingAction === 'google'}
+              >
+                Continue with Google
+              </Button>
+            </div>
+          ) : null}
+        </section>
+
+        {/* One-Tap Role Logins as Tactile Flyer Buttons */}
         {demoMode ? (
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-2">
-                  <Sparkles aria-hidden="true" className="size-4 text-[var(--accent-glow)]" />
-                  One-Click Demo Sign-In
-                </CardTitle>
-                <Badge variant="accent">6 Mumbai Personas</Badge>
-              </div>
-              <CardDescription>
-                Switch between seeded attendees, house hosts, club owners, promoters, door staff, and
-                admins with persisted PGlite state.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-2.5 sm:grid-cols-2">
-              {personas.map((persona) => {
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-poster flex items-center gap-2 text-2xl text-[var(--fg)]">
+                <Sparkles aria-hidden="true" className="size-5 text-[var(--acid)]" />
+                <span>ONE-TAP DEMO PASSES</span>
+              </h2>
+              <span className="font-mono text-xs text-[var(--fg-muted)] uppercase">
+                6 Roles
+              </span>
+            </div>
+
+            <div className="grid gap-3">
+              {personas.map((persona, idx) => {
                 const isActive = currentUser?.id === persona.id
                 const isLoading = loadingAction === persona.id
                 return (
@@ -314,40 +357,42 @@ export function AuthClient({
                     disabled={Boolean(loadingAction)}
                     onClick={() => handleDemoLogin(persona)}
                     className={cn(
-                      'group flex min-h-[76px] flex-col justify-between gap-2 rounded-[var(--radius-md)] border p-3.5 text-left transition-all',
-                      isActive
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                        : 'border-[var(--border)] bg-[var(--bg-raised)] hover:border-[var(--border-bright)] hover:bg-[var(--bg-elevated)]'
+                      'flyer-card relative flex min-h-[76px] w-full items-center justify-between gap-3 p-4 text-left',
+                      idx % 2 === 0 ? 'flyer-tilt-a' : 'flyer-tilt-b',
+                      isActive && 'ring-2 ring-[var(--acid)]'
                     )}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-display text-sm font-semibold text-[var(--fg)]">
-                          {persona.label} — {persona.displayName}
-                        </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-[var(--fg-muted)]">
+                    <TapeStrip
+                      tilt={idx % 2 === 0 ? '-2deg' : '2deg'}
+                      className="absolute -top-2.5 right-6"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StickerBadge tone={isActive ? 'acid' : 'orange'} tilt="0deg">
+                          {persona.label}
+                        </StickerBadge>
+                        <span className="font-mono text-xs font-bold text-[var(--ink)]/65">
                           @{persona.username}
-                        </p>
+                        </span>
                       </div>
-                      {isActive ? (
-                        <Badge variant="accent">Active</Badge>
-                      ) : (
-                        <ArrowRight
-                          aria-hidden="true"
-                          className="size-4 shrink-0 text-[var(--fg-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--fg)]"
-                        />
-                      )}
+                      <p className="font-poster mt-1.5 text-2xl text-[var(--ink)]">
+                        {persona.displayName}
+                      </p>
+                      <p className="text-xs font-semibold text-[var(--ink)]/75">
+                        {isLoading ? 'Switching persona...' : persona.subtitle}
+                      </p>
                     </div>
-                    <p className="text-xs text-[var(--fg-muted)]">
-                      {isLoading ? 'Switching workspace...' : persona.subtitle}
-                    </p>
+
+                    <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]">
+                      <ArrowRight aria-hidden="true" className="size-5" />
+                    </span>
                   </button>
                 )
               })}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         ) : null}
       </div>
-    </div>
+    </main>
   )
 }

@@ -87,17 +87,17 @@ export function DashboardShell({
           type="button"
           onClick={() => setSwitcherOpen((v) => !v)}
           aria-expanded={switcherOpen}
-          className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 text-sm font-medium text-[var(--fg)] transition-colors hover:border-[var(--border-bright)]"
+          className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] px-3 text-sm font-semibold text-[var(--fg)] transition-colors hover:border-[var(--orange)]"
         >
           <span className="flex items-center gap-2 truncate">
-            <currentWs.Icon aria-hidden="true" className="size-4 text-[var(--fg-muted)]" strokeWidth={1.5} />
+            <currentWs.Icon aria-hidden="true" className="size-4 text-[var(--orange)]" strokeWidth={2} />
             <span className="truncate">{currentWs.label}</span>
           </span>
           <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-[var(--fg-muted)]" />
         </button>
 
         {switcherOpen ? (
-          <div className="mt-1.5 grid gap-0.5 rounded-[var(--radius-sm)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-1">
+          <div className="mt-1.5 grid gap-0.5 rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-1">
             {WORKSPACES.map(({ id, label, href, Icon }) => (
               <Link
                 key={id}
@@ -107,27 +107,27 @@ export function DashboardShell({
                   onNavigate?.()
                 }}
                 className={cn(
-                  'flex min-h-[40px] items-center gap-2.5 rounded-[6px] px-2.5 text-sm transition-colors',
+                  'flex min-h-[44px] items-center gap-2.5 rounded-[4px] px-2.5 text-sm transition-colors',
                   id === workspace
-                    ? 'bg-[var(--bg-raised)] font-medium text-[var(--fg)]'
+                    ? 'bg-[var(--orange)] font-bold text-[var(--ink)]'
                     : 'text-[var(--fg-muted)] hover:bg-[var(--bg-raised)] hover:text-[var(--fg)]'
                 )}
               >
-                <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />
+                <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
                 <span>{label}</span>
               </Link>
             ))}
-            <div className="my-1 border-t border-[var(--border)]" />
+            <div className="my-1 border-t border-[var(--line)]" />
             <Link
               href="/events"
               onClick={() => {
                 setSwitcherOpen(false)
                 onNavigate?.()
               }}
-              className="flex min-h-[40px] items-center gap-2.5 rounded-[6px] px-2.5 text-sm text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--fg)]"
+              className="flex min-h-[44px] items-center gap-2.5 rounded-[4px] px-2.5 text-sm text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--fg)]"
             >
-              <ArrowLeft aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />
-              <span>Back to Afterhours</span>
+              <ArrowLeft aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+              <span>Back to Flyers</span>
             </Link>
           </div>
         ) : null}
@@ -147,9 +147,9 @@ export function DashboardShell({
               onClick={onNavigate}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex min-h-[44px] items-center justify-between gap-2.5 rounded-[var(--radius-sm)] px-3 text-sm transition-colors',
+                'flex min-h-[44px] items-center justify-between gap-2.5 rounded-[var(--radius-card)] px-3 text-sm transition-colors',
                 active
-                  ? 'bg-[var(--bg-raised)] font-medium text-[var(--fg)]'
+                  ? 'bg-[var(--bg-raised)] font-bold text-[var(--acid)] border border-[var(--acid)]/40'
                   : 'text-[var(--fg-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--fg)]'
               )}
             >
@@ -159,7 +159,7 @@ export function DashboardShell({
                     aria-hidden="true"
                     className={cn(
                       'shrink-0',
-                      active ? 'text-[var(--fg)]' : 'text-[var(--fg-muted)]'
+                      active ? 'text-[var(--acid)]' : 'text-[var(--fg-muted)]'
                     )}
                   >
                     {item.icon}
@@ -170,7 +170,7 @@ export function DashboardShell({
               {typeof item.badgeCount === 'number' && item.badgeCount > 0 ? (
                 <span
                   aria-label={item.badgeLabel ? `${item.badgeCount} ${item.badgeLabel}` : undefined}
-                  className="num rounded-[var(--radius-full)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--fg)]"
+                  className="num rounded-[var(--radius-pill)] bg-[var(--orange)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink)]"
                 >
                   {item.badgeCount}
                 </span>
@@ -181,14 +181,14 @@ export function DashboardShell({
       </nav>
 
       {/* Sidebar footer */}
-      <div className="mt-auto grid gap-3 border-t border-[var(--border)] p-3">
+      <div className="mt-auto grid gap-3 border-t border-[var(--line)] p-3">
         {demoMode ? (
-          <div className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-2">
-            <span className="flex items-center gap-1.5 text-xs text-[var(--fg-muted)]">
-              <Sparkles aria-hidden="true" className="size-3.5 text-[var(--warning)]" />
+          <div className="flex items-center justify-between rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] px-2.5 py-2">
+            <span className="flex items-center gap-1.5 font-mono text-xs text-[var(--fg-muted)]">
+              <Sparkles aria-hidden="true" className="size-3.5 text-[var(--acid)]" />
               <span>Demo data</span>
             </span>
-            <Badge variant="warning" className="px-1.5 py-0 text-[10px]">
+            <Badge variant="acid" className="px-1.5 py-0 text-[10px]">
               Sandbox
             </Badge>
           </div>
@@ -198,8 +198,8 @@ export function DashboardShell({
           <div className="flex items-center gap-2.5 px-1">
             <Avatar src={user.avatar} name={user.name} size="sm" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-[var(--fg)]">{user.name}</p>
-              <p className="truncate text-xs text-[var(--fg-muted)]">
+              <p className="truncate text-sm font-semibold text-[var(--fg)]">{user.name}</p>
+              <p className="truncate font-mono text-xs text-[var(--fg-muted)]">
                 {user.role || currentWs.label}
               </p>
             </div>
@@ -208,10 +208,10 @@ export function DashboardShell({
           <Link
             href="/events"
             onClick={onNavigate}
-            className="flex min-h-[44px] items-center gap-2 rounded-[var(--radius-sm)] px-2 text-sm text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--fg)]"
+            className="flex min-h-[44px] items-center gap-2 rounded-[var(--radius-card)] px-2 text-sm text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--fg)]"
           >
             <ArrowLeft aria-hidden="true" className="size-4" />
-            <span>Back to Afterhours</span>
+            <span>Back to Flyers</span>
           </Link>
         )}
       </div>
@@ -221,37 +221,37 @@ export function DashboardShell({
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)]">
       {/* Desktop 232px sidebar */}
-      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-[232px] md:flex-col md:border-r md:border-[var(--border)] md:bg-[var(--bg)]">
+      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-[232px] md:flex-col md:border-r md:border-[var(--line)] md:bg-[var(--bg)]">
         {sidebarBody()}
       </aside>
 
-      {/* Mobile 48px top bar + slide-over navigation sheet */}
-      <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-[var(--border)] bg-[var(--bg)] px-3 md:hidden">
+      {/* Mobile 54px top bar + slide-over navigation sheet */}
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--line)] bg-[#0A0A0B]/95 backdrop-blur-md px-3 pt-[env(safe-area-inset-top)] md:hidden">
         <div className="flex min-w-0 items-center gap-2">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
               <button
                 type="button"
                 aria-label="Open workspace navigation"
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-sm)] text-[var(--fg)] hover:bg-[var(--bg-elevated)]"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] text-[var(--fg)]"
               >
                 <Menu aria-hidden="true" className="size-5" />
               </button>
             </SheetTrigger>
-            <SheetContent side="left" className="w-[260px] bg-[var(--bg)] p-0">
+            <SheetContent side="left" className="w-[270px] bg-[var(--bg)] p-0">
               <SheetHeader className="sr-only">
                 <SheetTitle>{currentWs.label} navigation</SheetTitle>
               </SheetHeader>
               {sidebarBody(() => setMobileOpen(false))}
             </SheetContent>
           </Sheet>
-          <span className="truncate text-sm font-semibold text-[var(--fg)]">{title}</span>
+          <span className="font-poster truncate text-xl text-[var(--fg)]">{title}</span>
         </div>
 
         <div className="flex items-center gap-2">
           {demoMode ? (
-            <Badge variant="warning" className="text-[11px]">
-              Demo data
+            <Badge variant="acid" className="text-[10px]">
+              Demo
             </Badge>
           ) : null}
         </div>
@@ -259,15 +259,15 @@ export function DashboardShell({
 
       {/* Workspace main canvas */}
       <div className="md:pl-[232px]">
-        <div className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto max-w-[1280px] px-4 py-5 sm:px-6 lg:px-8">
+          <div className="flex flex-col gap-3 border-b border-[var(--line)] pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--fg)]">
+                <h1 className="font-poster text-3xl text-[var(--fg)] sm:text-4xl">
                   {title}
                 </h1>
                 {demoMode ? (
-                  <Badge variant="warning" className="hidden md:inline-flex">
+                  <Badge variant="acid" className="hidden md:inline-flex">
                     Demo data
                   </Badge>
                 ) : null}
@@ -281,7 +281,7 @@ export function DashboardShell({
             ) : null}
           </div>
 
-          <div className="pt-6">{children}</div>
+          <div className="pt-5">{children}</div>
         </div>
       </div>
     </div>

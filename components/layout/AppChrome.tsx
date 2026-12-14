@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
-import { SiteHeader, type HeaderNotification, type HeaderUser } from './SiteHeader'
+import { MobileBottomTabBar, SiteHeader, type HeaderNotification, type HeaderUser } from './SiteHeader'
 import { SiteFooter } from './SiteFooter'
 
 function isDashboardRoute(pathname: string): boolean {
@@ -38,9 +38,10 @@ export function AppChrome({
         <a className="skip-link" href="#main-content">
           Skip to content
         </a>
-        <div id="main-content" tabIndex={-1} className="min-h-screen outline-none">
+        <div id="main-content" tabIndex={-1} className="min-h-screen pb-20 outline-none md:pb-0">
           {children}
         </div>
+        <MobileBottomTabBar pathname={pathname} />
       </>
     )
   }
@@ -51,7 +52,7 @@ export function AppChrome({
         Skip to content
       </a>
       <SiteHeader demoMode={demoMode} user={user} notifications={notifications} />
-      <div id="main-content" tabIndex={-1} className="flex-1 pb-20 outline-none md:pb-0">
+      <div id="main-content" tabIndex={-1} className="flex-1 pb-24 outline-none md:pb-0">
         {children}
       </div>
       <SiteFooter demoMode={demoMode} />

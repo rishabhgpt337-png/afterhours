@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { Plus, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Plus, Trash2, Upload } from 'lucide-react'
+import { triggerHaptic } from '@/lib/haptics'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -150,6 +151,12 @@ export interface EventEditorFormProps {
   onSaved?: (result: { id: string; slug: string }) => void
 }
 
+const STEPS = [
+  { id: 0, label: '1. Vibe & Cover' },
+  { id: 1, label: '2. Spot & Time' },
+  { id: 2, label: '3. Tiers & Rules' },
+] as const
+
 export function EventEditorForm({
   initial,
   clubs = [],
@@ -158,6 +165,7 @@ export function EventEditorForm({
 }: EventEditorFormProps) {
   const router = useRouter()
   const { toast } = useToast()
+  const [step, setStep] = useState(0)
   const [uploadingCover, setUploadingCover] = useState(false)
 
   const startParts = initial?.starts_at
@@ -266,7 +274,21 @@ export function EventEditorForm({
     }
   }
 
+  async function goToStep(nextStep: number) {
+    triggerHaptic('tap')
+    if (nextStep > step) {
+      const fieldsToCheck: Array<keyof EventEditorFormValues> =
+        step === 0
+          ? ['title', 'category', 'music_genres', 'description', 'cover']
+          : ['start_date', 'start_time', 'venue_name', 'venue_address', 'area', 'max_capacity']
+      const ok = await form.trigger(fieldsToCheck)
+      if (!ok) return
+    }
+    setStep(nextStep)
+  }
+
   const onSubmit = async (values: EventEditorFormValues) => {
+    triggerHaptic('tap')
     try {
       const startsAt = `${values.start_date}T${values.start_time}:00+05:30`
       const endsAt =
@@ -317,8 +339,9 @@ export function EventEditorForm({
       const data = (await res.json()) as { id?: string; slug?: string; error?: string }
       if (!res.ok || !data.id) throw new Error(data.error || 'Could not save event.')
 
+      triggerHaptic('success')
       toast({
-        title: initial?.id ? 'Event updated' : 'Event published',
+        title: initial?.id ? 'Event updated' : 'Flyer published!',
         description: values.title,
         variant: 'success',
       })
@@ -330,6 +353,7 @@ export function EventEditorForm({
         router.refresh()
       }
     } catch (err) {
+      triggerHaptic('error')
       toast({
         title: 'Save failed',
         description: (err as Error).message,
@@ -339,15 +363,39 @@ export function EventEditorForm({
   }
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-8">
-      {/* Basics */}
-      <section className="grid gap-4 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-        <div className="border-b border-[var(--border)] pb-3">
-          <h2 className="font-display text-base font-semibold text-[var(--fg)]">
-            Event Details
-          </h2>
+    <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-6">
+      {/* Step-flow Bar */}
+      <div className="grid grid-cols-3 gap-2">
+        {STEPS.map((s) => {
+          const active = step === s.id
+          const done = step > s.id
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => void goToStep(s.id)}
+              className={cn(
+                'flex min-h-[48px] items-center justify-center gap-1.5 rounded-[var(--radius-card)] border-2 px-2 text-center font-mono text-xs font-bold uppercase transition-colors',
+                active
+                  ? 'border-[var(--ink)] bg-[var(--orange)] text-[var(--ink)] shadow-[3px_3px_0_#000]'
+                  : done
+                    ? 'border-[var(--acid)] bg-[var(--acid)]/15 text-[var(--acid)]'
+                    : 'border-[var(--border-bright)] bg-[var(--bg-elevated)] text-[var(--fg-muted)]'
+              )}
+            >
+              {done ? <Check aria-hidden="true" className="size-3.5 shrink-0" /> : null}
+              <span className="truncate">{s.label}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Step 1: Basics & Cover */}
+      <section className={cn('grid gap-4 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 sm:p-5', step !== 0 && 'hidden')}>
+        <div className="border-b border-[var(--line)] pb-3">
+          <h2 className="font-poster text-2xl text-[var(--fg)]">1. VIBE &amp; COVER</h2>
           <p className="text-xs text-[var(--fg-muted)]">
-            Mumbai neighbourhood listing, schedule in IST, and lineup context.
+            Headline, sound genres, lineup copy, and flyer artwork.
           </p>
         </div>
 
@@ -394,7 +442,7 @@ export function EventEditorForm({
         ) : null}
 
         <div className="grid gap-2">
-          <span className="text-sm font-medium text-[var(--fg)]">Music genres</span>
+          <span className="text-sm font-semibold text-[var(--fg)]">Music genres</span>
           <div className="flex flex-wrap gap-2">
             {MUSIC_GENRES.map((genre) => {
               const active = selectedGenres.includes(genre)
@@ -405,9 +453,9 @@ export function EventEditorForm({
                   onClick={() => toggleGenre(genre)}
                   aria-pressed={active}
                   className={cn(
-                    'min-h-[36px] rounded-[var(--radius-sm)] border px-3 text-xs font-medium transition-colors',
+                    'min-h-[44px] rounded-[var(--radius-card)] border px-3 text-xs font-bold uppercase transition-colors',
                     active
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--fg)]'
+                      ? 'border-[var(--ink)] bg-[var(--acid)] text-[var(--ink)]'
                       : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg-muted)] hover:text-[var(--fg)]'
                   )}
                 >
@@ -417,19 +465,80 @@ export function EventEditorForm({
             })}
           </div>
           {form.formState.errors.music_genres?.message ? (
-            <p className="text-xs text-[var(--destructive)]">
-              {form.formState.errors.music_genres.message}
-            </p>
+            <p className="text-sm text-[#FF8CA0]">{form.formState.errors.music_genres.message}</p>
           ) : null}
         </div>
 
         <Textarea
-          label="Description"
+          label="Description & Lineup"
           required
           placeholder="DJs, sound system, vibe, door timing, and dress code..."
           error={form.formState.errors.description?.message}
           {...form.register('description')}
         />
+
+        <div className="grid gap-3 border-t border-[var(--line)] pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-[var(--fg)]">Flyer Artwork</span>
+            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg)] px-3 text-xs font-bold text-[var(--fg)] uppercase">
+              <Upload aria-hidden="true" className="size-4" />
+              <span>{uploadingCover ? 'Uploading...' : 'Upload Photo'}</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                disabled={uploadingCover}
+                onChange={(e) => void handleCoverUpload(e.target.files?.[0] ?? null)}
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+            {CURATED_COVERS.map((preset) => {
+              const selected = coverUrl === preset.url
+              return (
+                <button
+                  key={preset.url}
+                  type="button"
+                  onClick={() => form.setValue('cover', preset.url, { shouldValidate: true })}
+                  className={cn(
+                    'overflow-hidden rounded-[var(--radius-card)] border-2 text-left transition-colors',
+                    selected
+                      ? 'border-[var(--orange)]'
+                      : 'border-[var(--border)] hover:border-[var(--border-bright)]'
+                  )}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={preset.url}
+                    alt={preset.label}
+                    className="aspect-[16/10] w-full object-cover"
+                  />
+                  <span className="block truncate px-2 py-1.5 text-[11px] font-semibold text-[var(--fg-muted)]">
+                    {preset.label}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          <Input
+            label="Cover image URL"
+            required
+            error={form.formState.errors.cover?.message}
+            {...form.register('cover')}
+          />
+        </div>
+      </section>
+
+      {/* Step 2: Time & Venue */}
+      <section className={cn('grid gap-4 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 sm:p-5', step !== 1 && 'hidden')}>
+        <div className="border-b border-[var(--line)] pb-3">
+          <h2 className="font-poster text-2xl text-[var(--fg)]">2. SPOT &amp; TIME (IST)</h2>
+          <p className="text-xs text-[var(--fg-muted)]">
+            Private event street addresses stay locked until a guest is approved and confirmed.
+          </p>
+        </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Input
@@ -446,28 +555,8 @@ export function EventEditorForm({
             error={form.formState.errors.start_time?.message}
             {...form.register('start_time')}
           />
-          <Input
-            label="End date (IST)"
-            type="date"
-            {...form.register('end_date')}
-          />
-          <Input
-            label="End time (IST)"
-            type="time"
-            {...form.register('end_time')}
-          />
-        </div>
-      </section>
-
-      {/* Venue & Privacy */}
-      <section className="grid gap-4 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-        <div className="border-b border-[var(--border)] pb-3">
-          <h2 className="font-display text-base font-semibold text-[var(--fg)]">
-            Venue, Privacy & Capacity
-          </h2>
-          <p className="text-xs text-[var(--fg-muted)]">
-            Private event street addresses stay locked until a guest is approved and confirmed.
-          </p>
+          <Input label="End date (IST)" type="date" {...form.register('end_date')} />
+          <Input label="End time (IST)" type="time" {...form.register('end_time')} />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">
@@ -498,53 +587,21 @@ export function EventEditorForm({
           label="Full street address"
           required
           placeholder="Flat / floor, building, lane, landmark, Mumbai PIN"
-          helper="Hidden from public listings whenever Private Event is enabled."
+          helper="Hidden publicly whenever Private Event is enabled."
           error={form.formState.errors.venue_address?.message}
           {...form.register('venue_address')}
         />
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Select
-            label="Age restriction"
-            value={String(form.watch('age_restriction'))}
-            onChange={(e) =>
-              form.setValue('age_restriction', Number(e.target.value) as 0 | 18 | 21)
-            }
-            options={[
-              { value: '21', label: '21+ (Clubs & Bars)' },
-              { value: '18', label: '18+ (Fests & Mixers)' },
-              { value: '0', label: 'All Ages' },
-            ]}
-          />
-          <Select
-            label="Refund policy"
-            value={String(form.watch('refund_policy_bps'))}
-            onChange={(e) => form.setValue('refund_policy_bps', Number(e.target.value))}
-            options={[
-              { value: '10000', label: '100% refundable before cutoff' },
-              { value: '5000', label: '50% refundable before cutoff' },
-              { value: '0', label: 'Non-refundable' },
-            ]}
-          />
-          <Input
-            label="Refund cutoff (hours before start)"
-            type="number"
-            min={0}
-            max={720}
-            {...form.register('refund_deadline_hours', { valueAsNumber: true })}
-          />
-        </div>
-
-        <div className="grid gap-3 border-t border-[var(--border)] pt-3 sm:grid-cols-2">
+        <div className="grid gap-3 border-t border-[var(--line)] pt-3 sm:grid-cols-2">
           <Checkbox
             label="Private / Invite-only event"
-            description="Hides exact street address until confirmed and requires an invite code or approval."
+            description="Masks street address until confirmed."
             checked={isPrivate}
             onChange={(e) => form.setValue('is_private', e.target.checked)}
           />
           <Checkbox
             label="Host approval required"
-            description="Guests submit a request first; you approve before they complete payment."
+            description="Approve guests manually before they pay."
             checked={approvalRequired}
             onChange={(e) => form.setValue('approval_required', e.target.checked)}
           />
@@ -552,7 +609,7 @@ export function EventEditorForm({
 
         {isPrivate ? (
           <Input
-            label="Private invite code (optional — auto-generated if blank)"
+            label="Private invite code (optional)"
             placeholder="e.g. PALI2026"
             className="font-mono uppercase"
             {...form.register('private_invite_code')}
@@ -560,75 +617,13 @@ export function EventEditorForm({
         ) : null}
       </section>
 
-      {/* Cover Image */}
-      <section className="grid gap-4 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
+      {/* Step 3: Tiers & Rules */}
+      <section className={cn('grid gap-4 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 sm:p-5', step !== 2 && 'hidden')}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
           <div>
-            <h2 className="font-display text-base font-semibold text-[var(--fg)]">
-              Cover Artwork
-            </h2>
+            <h2 className="font-poster text-2xl text-[var(--fg)]">3. TIERS &amp; RULES</h2>
             <p className="text-xs text-[var(--fg-muted)]">
-              Select a curated venue visual, paste an Unsplash URL, or upload your own poster.
-            </p>
-          </div>
-          <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--border-bright)] px-3 text-xs font-medium text-[var(--fg)] hover:bg-[var(--bg-raised)]">
-            <Upload aria-hidden="true" className="size-3.5" />
-            <span>{uploadingCover ? 'Uploading...' : 'Upload file'}</span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="sr-only"
-              disabled={uploadingCover}
-              onChange={(e) => void handleCoverUpload(e.target.files?.[0] ?? null)}
-            />
-          </label>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {CURATED_COVERS.map((preset) => {
-            const selected = coverUrl === preset.url
-            return (
-              <button
-                key={preset.url}
-                type="button"
-                onClick={() => form.setValue('cover', preset.url, { shouldValidate: true })}
-                className={cn(
-                  'group overflow-hidden rounded-[var(--radius-sm)] border text-left transition-colors',
-                  selected
-                    ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
-                    : 'border-[var(--border)] hover:border-[var(--border-bright)]'
-                )}
-              >
-                <img
-                  src={preset.url}
-                  alt={preset.label}
-                  className="aspect-[16/10] w-full object-cover"
-                />
-                <span className="block truncate px-2 py-1.5 text-[11px] text-[var(--fg-muted)]">
-                  {preset.label}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-
-        <Input
-          label="Cover image URL"
-          required
-          error={form.formState.errors.cover?.message}
-          {...form.register('cover')}
-        />
-      </section>
-
-      {/* Ticket Tiers */}
-      <section className="grid gap-4 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
-          <div>
-            <h2 className="font-display text-base font-semibold text-[var(--fg)]">
-              Ticket Tiers
-            </h2>
-            <p className="text-xs text-[var(--fg-muted)]">
-              Configure pass categories, INR pricing (₹0 for free RSVP), capacity, and perks.
+              INR pass pricing (₹0 for free RSVP), age gate, and refund policy.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -659,10 +654,10 @@ export function EventEditorForm({
           {fields.map((field, index) => (
             <div
               key={field.id}
-              className="grid gap-3 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg)] p-4"
+              className="grid gap-3 rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg)] p-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[var(--fg-muted)]">
+                <span className="font-mono text-xs font-bold text-[var(--acid)] uppercase">
                   Tier {index + 1}
                 </span>
                 {fields.length > 1 ? (
@@ -670,7 +665,7 @@ export function EventEditorForm({
                     type="button"
                     onClick={() => remove(index)}
                     aria-label={`Remove tier ${index + 1}`}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-[var(--radius-sm)] px-2 text-xs text-[var(--destructive)] hover:bg-[var(--bg-elevated)]"
+                    className="inline-flex min-h-[40px] items-center gap-1 px-2 text-xs font-semibold text-[#FF8CA0]"
                   >
                     <Trash2 aria-hidden="true" className="size-3.5" />
                     Remove
@@ -726,15 +721,75 @@ export function EventEditorForm({
             </div>
           ))}
         </div>
+
+        <div className="grid gap-4 border-t border-[var(--line)] pt-4 sm:grid-cols-3">
+          <Select
+            label="Age restriction"
+            value={String(form.watch('age_restriction'))}
+            onChange={(e) =>
+              form.setValue('age_restriction', Number(e.target.value) as 0 | 18 | 21)
+            }
+            options={[
+              { value: '21', label: '21+ (Clubs & Bars)' },
+              { value: '18', label: '18+ (Fests & Mixers)' },
+              { value: '0', label: 'All Ages' },
+            ]}
+          />
+          <Select
+            label="Refund policy"
+            value={String(form.watch('refund_policy_bps'))}
+            onChange={(e) => form.setValue('refund_policy_bps', Number(e.target.value))}
+            options={[
+              { value: '10000', label: '100% refundable before cutoff' },
+              { value: '5000', label: '50% refundable before cutoff' },
+              { value: '0', label: 'Non-refundable' },
+            ]}
+          />
+          <Input
+            label="Refund cutoff (hours before start)"
+            type="number"
+            min={0}
+            max={720}
+            {...form.register('refund_deadline_hours', { valueAsNumber: true })}
+          />
+        </div>
       </section>
 
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <Button variant="outline" onClick={() => router.back()}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="inverted" loading={form.formState.isSubmitting}>
-          {initial?.id ? 'Save event changes' : 'Publish event'}
-        </Button>
+      {/* Thumb-zone Step Navigation */}
+      <div className="flex items-center justify-between gap-3">
+        {step > 0 ? (
+          <Button variant="outline" size="lg" onClick={() => void goToStep(step - 1)}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            <span>Back</span>
+          </Button>
+        ) : (
+          <Button variant="outline" size="lg" onClick={() => router.back()}>
+            Cancel
+          </Button>
+        )}
+
+        {step < 2 ? (
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={() => void goToStep(step + 1)}
+            className="min-w-[160px]"
+          >
+            <span>Next Step</span>
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            loading={form.formState.isSubmitting}
+            className="min-w-[180px]"
+          >
+            <span>{initial?.id ? 'Save Flyer' : 'Publish Flyer'}</span>
+            <Check aria-hidden="true" className="size-4" />
+          </Button>
+        )}
       </div>
     </form>
   )

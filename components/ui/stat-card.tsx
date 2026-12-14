@@ -16,7 +16,7 @@ export interface StatCardProps extends ComponentProps<'div'> {
 
 const deltaToneClasses: Record<DeltaTone, string> = {
   positive: 'text-[var(--success)]',
-  negative: 'text-[var(--destructive)]',
+  negative: 'text-[#FF8CA0]',
   neutral: 'text-[var(--fg-muted)]',
 }
 
@@ -36,23 +36,25 @@ export function StatCard({
     <div
       data-slot="stat-card"
       className={cn(
-        'flex flex-col justify-between gap-2 p-5',
-        bordered && 'rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)]',
+        'flex flex-col justify-between gap-1.5 p-4 sm:p-5',
+        bordered && 'rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] shadow-[4px_4px_0_rgba(0,0,0,0.45)]',
         className
       )}
       {...props}
     >
-      <span className="text-[13px] font-medium text-[var(--fg-muted)]">{label}</span>
+      <span className="font-mono text-[11px] font-semibold tracking-wider text-[var(--fg-muted)] uppercase">
+        {label}
+      </span>
       <div className="flex items-baseline gap-1.5">
         <span
           className={cn(
-            'num font-display font-semibold tracking-tight text-[var(--fg)]',
-            lead ? 'text-[30px] leading-none' : 'text-2xl leading-none'
+            'num font-bold tracking-tight text-[var(--fg)]',
+            lead ? 'text-[28px] leading-none text-[var(--acid)]' : 'text-2xl leading-none'
           )}
         >
           {value}
         </span>
-        {unit ? <span className="text-xs text-[var(--fg-muted)]">{unit}</span> : null}
+        {unit ? <span className="font-mono text-xs text-[var(--fg-muted)]">{unit}</span> : null}
       </div>
       {delta ? (
         <p className="text-xs leading-snug text-[var(--fg-muted)]">
@@ -75,7 +77,7 @@ export function StatStrip({
 }) {
   const colClass =
     columns === 2
-      ? 'grid-cols-1 sm:grid-cols-2'
+      ? 'grid-cols-2'
       : columns === 3
         ? 'grid-cols-1 sm:grid-cols-3'
         : 'grid-cols-2 lg:grid-cols-4'
@@ -84,7 +86,7 @@ export function StatStrip({
     <div
       data-slot="stat-strip"
       className={cn(
-        'grid divide-y divide-[var(--border)] overflow-hidden rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] sm:divide-x sm:divide-y-0',
+        'grid gap-px overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--line)] shadow-[4px_4px_0_rgba(0,0,0,0.45)]',
         colClass,
         className
       )}

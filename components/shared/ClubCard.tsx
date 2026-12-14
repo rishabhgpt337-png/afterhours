@@ -5,8 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { Armchair, ArrowUpRight, BadgeCheck, Calendar, MapPin, Star } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
+import { getPhotoFallback, StickerBadge, TapeStrip } from './FlyerPrimitives'
 
 export interface ClubCardData {
   id: string
@@ -47,120 +46,102 @@ export function ClubCard({ club, href, className }: ClubCardProps) {
   const [coverError, setCoverError] = useState(false)
   const targetHref = href || `/clubs/${club.slug || club.id}`
   const isVerified =
-    club.is_verified === true || club.verification_status === 'verified' || club.verification_status === 'approved'
+    club.is_verified === true ||
+    club.verification_status === 'verified' ||
+    club.verification_status === 'approved'
   const hasVip = Boolean(club.has_vip_tables) || (club.vip_tables_count ?? 0) > 0
   const upcomingCount = club.upcoming_events_count ?? 0
   const displayRating = club.avg_rating ?? club.rating ?? null
-  const tierLabel = club.subscription_tier
-    ? club.subscription_tier.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-    : null
+
+  const resolvedSrc = !coverError && club.cover ? club.cover : getPhotoFallback(club.id || club.name)
 
   return (
-    <Card
-      interactive
-      glowOnHover
-      className={cn('group flex h-full flex-col overflow-hidden', className)}
+    <article
+      className={cn(
+        'flyer-card group relative flex h-full flex-col overflow-visible p-2.5',
+        className
+      )}
     >
+      <TapeStrip tilt="1.8deg" className="absolute -top-2.5 left-1/2 z-20 -translate-x-1/2" />
+
       <Link
         href={targetHref}
-        className="relative block aspect-[16/10] w-full overflow-hidden bg-[var(--bg-raised)]"
+        className="relative block aspect-[16/10] w-full overflow-hidden rounded-[4px] border-2 border-[var(--ink)] bg-[var(--ink)]"
       >
-        {club.cover && !coverError ? (
-          <Image
-            src={club.cover}
-            alt={club.name}
-            fill
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-            unoptimized={!isOptimizableSrc(club.cover)}
-            onError={() => setCoverError(true)}
-            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-        ) : (
-          <div className="flex size-full items-center justify-center bg-[var(--bg-raised)] text-xs font-medium text-[var(--fg-muted)]">
-            {club.name}
-          </div>
-        )}
+        <Image
+          src={resolvedSrc}
+          alt={club.name}
+          fill
+          sizes="(max-width: 640px) 90vw, (max-width: 1024px) 46vw, 32vw"
+          unoptimized={!isOptimizableSrc(resolvedSrc)}
+          onError={() => setCoverError(true)}
+          className="object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+        />
 
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[oklch(0.08_0_0/0.85)] via-transparent to-[oklch(0.08_0_0/0.35)]"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/30"
         />
 
-        <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
+        <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5">
           {isVerified ? (
-            <Badge
-              variant="info"
-              className="border-[oklch(1_0_0/0.16)] bg-[oklch(0.10_0_0/0.85)] text-[oklch(0.86_0.12_250)]"
-            >
-              <BadgeCheck aria-hidden="true" className="size-3.5" />
-              Verified venue
-            </Badge>
+            <StickerBadge tone="acid" tilt="-2deg">
+              <BadgeCheck aria-hidden="true" className="size-3" />
+              Verified
+            </StickerBadge>
           ) : null}
-          {tierLabel && tierLabel.toLowerCase() !== 'free' ? (
-            <Badge
-              variant="accent"
-              className="bg-[oklch(0.10_0_0/0.85)]"
-            >
-              {tierLabel}
-            </Badge>
+          {hasVip ? (
+            <StickerBadge tone="orange" tilt="1.5deg">
+              <Armchair aria-hidden="true" className="size-3" />
+              VIP Tables
+            </StickerBadge>
           ) : null}
         </div>
 
         {typeof displayRating === 'number' && displayRating > 0 ? (
-          <div className="num absolute top-3 right-3 inline-flex items-center gap-1 rounded-[var(--radius-full)] border border-[oklch(1_0_0/0.16)] bg-[oklch(0.08_0_0/0.85)] px-2.5 py-1 text-xs font-medium text-[var(--fg)]">
-            <Star aria-hidden="true" className="size-3.5 fill-[var(--warning)] text-[var(--warning)]" />
+          <div className="num absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-[4px] border-2 border-[var(--ink)] bg-[var(--paper)] px-2 py-0.5 text-xs font-bold text-[var(--ink)]">
+            <Star aria-hidden="true" className="size-3.5 fill-[var(--orange)] text-[var(--orange)]" />
             <span>{displayRating.toFixed(1)}</span>
           </div>
         ) : null}
       </Link>
 
-      <div className="flex flex-1 flex-col gap-2.5 p-4">
+      <div className="flex flex-1 flex-col justify-between gap-2.5 pt-3 pb-1 px-1">
         <div className="space-y-1">
           <Link href={targetHref} className="block">
-            <h3 className="line-clamp-1 font-display text-lg font-semibold text-[var(--fg)] transition-colors group-hover:text-[var(--accent-glow)]">
+            <h3 className="font-poster line-clamp-1 text-2xl text-[var(--ink)] transition-colors group-hover:text-[var(--orange)]">
               {club.name}
             </h3>
           </Link>
-          <p className="flex items-center gap-1.5 text-sm text-[var(--fg-muted)]">
-            <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
-            <span className="truncate">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-[var(--ink)]/75">
+            <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-[var(--orange)]" />
+            <span>
               {club.area}
-              {club.city ? `, ${club.city}` : ', Mumbai'}
+              {club.city ? `, ${club.city}` : ''}
             </span>
           </p>
-        </div>
-
-        {club.description ? (
-          <p className="line-clamp-2 text-xs leading-relaxed text-[var(--fg-muted)]">
-            {club.description}
-          </p>
-        ) : null}
-
-        <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
-          <Badge variant="default" className="num">
-            <Calendar aria-hidden="true" className="size-3" />
-            {upcomingCount} {upcomingCount === 1 ? 'upcoming event' : 'upcoming events'}
-          </Badge>
-          {hasVip ? (
-            <Badge variant="outline" className="text-[var(--fg)]">
-              <Armchair aria-hidden="true" className="size-3 text-[var(--accent-glow)]" />
-              VIP tables
-            </Badge>
+          {club.description ? (
+            <p className="line-clamp-2 text-xs leading-relaxed text-[var(--ink)]/70">
+              {club.description}
+            </p>
           ) : null}
         </div>
-      </div>
 
-      <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-3">
-        <span className="text-xs font-medium text-[var(--fg-muted)]">View calendar &amp; tables</span>
-        <Link
-          href={targetHref}
-          aria-label={`Open ${club.name}`}
-          className="inline-flex min-h-[44px] items-center gap-1 rounded-[var(--radius-sm)] px-3 text-sm font-medium text-[var(--fg)] transition-colors hover:bg-[var(--bg-raised)]"
-        >
-          <span>Explore</span>
-          <ArrowUpRight aria-hidden="true" className="size-4 text-[var(--accent-glow)]" />
-        </Link>
+        <div className="flex items-center justify-between gap-2 border-t-2 border-dashed border-[var(--paper-line)] pt-2.5">
+          <span className="num inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink)]/80 uppercase">
+            <Calendar aria-hidden="true" className="size-3.5 text-[var(--orange)]" />
+            {upcomingCount} {upcomingCount === 1 ? 'night' : 'nights'}
+          </span>
+
+          <Link
+            href={targetHref}
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--ink)] px-3 text-xs font-bold tracking-wide text-[var(--paper)] uppercase transition-colors hover:bg-[var(--orange)] hover:text-[var(--ink)]"
+          >
+            <span>Open Venue</span>
+            <ArrowUpRight aria-hidden="true" className="size-4" />
+          </Link>
+        </div>
       </div>
-    </Card>
+    </article>
   )
 }

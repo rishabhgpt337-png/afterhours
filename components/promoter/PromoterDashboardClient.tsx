@@ -12,7 +12,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { ArrowUpRight, Copy, Megaphone, Sparkles, Wallet } from 'lucide-react'
+import { ArrowUpRight, Copy, Megaphone, Share2, Sparkles, Wallet } from 'lucide-react'
+import { triggerHaptic } from '@/lib/haptics'
 import { DashboardShell, type DashboardNavItem } from '@/components/layout/DashboardShell'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -29,6 +30,7 @@ import {
   type Promoter,
   type Referral,
 } from '@/lib/types'
+import { StickerBadge, TapeStrip } from '@/components/shared/FlyerPrimitives'
 
 const PROMOTER_NAV: DashboardNavItem[] = [
   { href: '/promoter', label: 'Promoter Desk', icon: <Megaphone className="size-4" strokeWidth={1.5} /> },
@@ -88,7 +90,6 @@ export function PromoterDashboardClient({
   const [payouts, setPayouts] = useState(initialPayouts)
   const [selectedEventSlug, setSelectedEventSlug] = useState(upcomingEvents[0]?.slug || '')
 
-  // Apply form
   const [applyCode, setApplyCode] = useState('')
   const [applyInstagram, setApplyInstagram] = useState(user?.instagram || '')
   const [applyClubId, setApplyClubId] = useState(activeClubs[0]?.id || '')
@@ -132,10 +133,7 @@ export function PromoterDashboardClient({
       })
       const data = (await res.json()) as { error?: string; referralCode?: string }
       if (!res.ok) throw new Error(data.error || 'Application failed.')
-      toast({
-        title: `Promoter code ${data.referralCode} created`,
-        variant: 'success',
-      })
+      toast({ title: `Code ${data.referralCode} created`, variant: 'success' })
       router.refresh()
     } catch (err) {
       toast({ title: 'Application failed', description: (err as Error).message, variant: 'destructive' })
@@ -158,6 +156,7 @@ export function PromoterDashboardClient({
         amountPaise?: number
       }
       if (!res.ok) throw new Error(data.error || 'Could not request payout.')
+      triggerHaptic('success')
       toast({
         title: 'Payout requested',
         description: `${moneyAlways(data.amountPaise ?? 0)} queued for settlement.`,
@@ -196,17 +195,17 @@ export function PromoterDashboardClient({
       <DashboardShell
         workspace="promoter"
         title="Promoter Desk"
-        subtitle="Track referral links, ticket conversions, and commission payouts across Mumbai."
+        subtitle="Referral codes, ticket conversions, and commission payouts."
         navItems={PROMOTER_NAV}
         demoMode={demoMode}
       >
         <EmptyState
           title="Sign in to open Promoter Desk"
-          description="Apply to promote Mumbai clubs & events or switch into the Demo Promoter persona."
+          description="Apply to promote Mumbai nights or switch into Demo Promoter."
           action={
             <div className="flex flex-wrap gap-2">
               <Link href="/auth?next=/promoter">
-                <Button variant="inverted">Sign in</Button>
+                <Button variant="primary">Sign in</Button>
               </Link>
               {demoMode ? (
                 <Button variant="outline" loading={switchingDemo} onClick={switchToPromoterDemo}>
@@ -225,7 +224,7 @@ export function PromoterDashboardClient({
       <DashboardShell
         workspace="promoter"
         title="Apply to Promote"
-        subtitle="Create your referral code and earn commission on every ticket and VIP table sold."
+        subtitle="Mint your referral code and earn on every ticket and VIP table."
         navItems={PROMOTER_NAV}
         user={{ name: user.display_name, avatar: user.avatar, role: user.role }}
         demoMode={demoMode}
@@ -233,24 +232,15 @@ export function PromoterDashboardClient({
           demoMode ? (
             <Button variant="inverted" loading={switchingDemo} onClick={switchToPromoterDemo}>
               <Sparkles aria-hidden="true" className="size-4" />
-              Switch to Kabir Malhotra (KABIR20)
+              Switch to KABIR20
             </Button>
           ) : null
         }
       >
         <form
           onSubmit={handleApply}
-          className="grid max-w-2xl gap-4 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-6"
+          className="grid max-w-2xl gap-4 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-5"
         >
-          <div className="border-b border-[var(--border)] pb-3">
-            <h2 className="font-display text-base font-semibold text-[var(--fg)]">
-              Promoter Application
-            </h2>
-            <p className="text-xs text-[var(--fg-muted)]">
-              Choose your referral code and primary Mumbai venue.
-            </p>
-          </div>
-
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
               label="Desired referral code"
@@ -280,7 +270,7 @@ export function PromoterDashboardClient({
               ]}
             />
             <Select
-              label="Featured event to promote"
+              label="Featured event"
               value={applyEventId}
               onChange={(e) => setApplyEventId(e.target.value)}
               options={[
@@ -290,11 +280,9 @@ export function PromoterDashboardClient({
             />
           </div>
 
-          <div className="flex justify-end pt-2">
-            <Button type="submit" variant="inverted" loading={submitting}>
-              Submit Promoter Application
-            </Button>
-          </div>
+          <Button type="submit" variant="primary" size="lg" loading={submitting}>
+            Submit Promoter Application
+          </Button>
         </form>
       </DashboardShell>
     )
@@ -316,304 +304,264 @@ export function PromoterDashboardClient({
     : `${origin}/events?ref=${promoter.referral_code}`
 
   const chartData = eventBreakdown.map((e) => ({
-    name: e.event_title.length > 18 ? `${e.event_title.slice(0, 16)}…` : e.event_title,
+    name: e.event_title.length > 14 ? `${e.event_title.slice(0, 12)}…` : e.event_title,
     commission_inr: Math.round(e.commission_paise / 100),
   }))
 
   const copyReferral = async (text: string, label: string) => {
+    triggerHaptic('tap')
     await navigator.clipboard.writeText(text)
     toast({ title: `${label} copied`, description: text, variant: 'success' })
+  }
+
+  const nativeShareLink = async () => {
+    triggerHaptic('tap')
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title: `Use code ${promoter.referral_code} on afterhours`,
+          text: `Book Mumbai tickets with my promoter code ${promoter.referral_code}`,
+          url: referralUrl,
+        })
+        return
+      } catch {
+        // Fallback to copy
+      }
+    }
+    await copyReferral(referralUrl, 'Referral link')
   }
 
   return (
     <DashboardShell
       workspace="promoter"
       title="Promoter Desk"
-      subtitle={`${user.display_name} · ${promoter.tier.toUpperCase()} tier (${(promoter.commission_bps / 100).toFixed(1)}% commission)`}
+      subtitle={`${user.display_name} · ${promoter.tier.toUpperCase()} (${(promoter.commission_bps / 100).toFixed(1)}% cut)`}
       navItems={PROMOTER_NAV}
       user={{ name: user.display_name, avatar: user.avatar, role: user.role }}
       demoMode={demoMode}
       actions={
         <Button
-          variant="inverted"
+          variant="primary"
           loading={requestingPayout}
           disabled={pendingCommissionPaise <= 0 || promoter.status !== 'active'}
           onClick={() => void handleRequestPayout()}
         >
           <Wallet aria-hidden="true" className="size-4" />
-          Request Payout ({moneyAlways(pendingCommissionPaise)})
+          Payout ({moneyAlways(pendingCommissionPaise)})
         </Button>
       }
     >
       <div className="grid gap-6">
-        <StatStrip columns={4}>
-          <StatCard label="Commission earned" value={moneyAlways(totalCommissionPaise)} lead />
-          <StatCard
-            label="Available to withdraw"
-            value={moneyAlways(pendingCommissionPaise)}
-            delta={`${moneyAlways(paidCommissionPaise)} already paid out`}
-          />
-          <StatCard label="Tickets sold" value={ticketsSold.toLocaleString('en-IN')} />
-          <StatCard label="Referred orders" value={linkUses} />
-        </StatStrip>
+        {/* Big Code + Oversized Mono Earnings Card */}
+        <section className="flyer-card relative grid gap-5 p-5 lg:grid-cols-2">
+          <TapeStrip className="absolute -top-2.5 left-1/2 -translate-x-1/2" />
+          <div className="space-y-2">
+            <StickerBadge tone="acid" tilt="-1deg">
+              TOTAL EARNINGS
+            </StickerBadge>
+            <p className="num text-4xl font-extrabold tracking-tight text-[var(--ink)] sm:text-5xl">
+              {moneyAlways(totalCommissionPaise)}
+            </p>
+            <p className="num text-xs font-bold text-[var(--ink)]/70 uppercase">
+              {moneyAlways(pendingCommissionPaise)} available · {moneyAlways(paidCommissionPaise)} paid
+            </p>
+          </div>
 
-        {/* Referral Code & Link Builder */}
-        <section className="grid gap-4 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5 lg:grid-cols-[auto_1fr]">
-          <div className="grid gap-2">
-            <span className="text-xs font-medium text-[var(--fg-muted)]">Your referral code</span>
-            <div className="flex items-center gap-2">
-              <span className="rounded-[var(--radius-sm)] border border-[var(--border-bright)] bg-[var(--bg)] px-4 py-2 font-mono text-base font-semibold tracking-wider text-[var(--fg)]">
+          <div className="space-y-3 border-t-2 border-dashed border-[var(--paper-line)] pt-4 lg:border-t-0 lg:border-l-2 lg:pt-0 lg:pl-5">
+            <span className="block font-mono text-xs font-bold text-[var(--ink)]/70 uppercase">
+              Your Promoter Code
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="num rounded-[4px] border-2 border-[var(--ink)] bg-[var(--acid)] px-4 py-2 text-2xl font-extrabold tracking-widest text-[var(--ink)] shadow-[3px_3px_0_#0A0A0B]">
                 {promoter.referral_code}
               </span>
               <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void copyReferral(promoter.referral_code, 'Referral code')}
+                size="md"
+                variant="inverted"
+                onClick={() => void copyReferral(promoter.referral_code, 'Code')}
               >
-                <Copy aria-hidden="true" className="size-3.5" />
-                Copy code
+                <Copy aria-hidden="true" className="size-4" />
+                Copy
+              </Button>
+              <Button size="md" variant="primary" onClick={() => void nativeShareLink()}>
+                <Share2 aria-hidden="true" className="size-4" />
+                Share Link
               </Button>
             </div>
-          </div>
 
-          <div className="grid gap-2">
-            <span className="text-xs font-medium text-[var(--fg-muted)]">
-              Shareable event tracking link
-            </span>
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-col gap-2 pt-1 sm:flex-row">
               <Select
+                aria-label="Select event for referral link"
                 value={selectedEventSlug}
                 onChange={(e) => setSelectedEventSlug(e.target.value)}
                 options={[
                   { value: '', label: 'All Mumbai Events' },
                   ...upcomingEvents.map((ev) => ({ value: ev.slug, label: ev.title })),
                 ]}
-                containerClassName="sm:w-64"
+                containerClassName="flex-1"
               />
-              <div className="flex flex-1 items-center gap-2">
-                <input
-                  readOnly
-                  value={referralUrl}
-                  aria-label="Shareable referral link"
-                  className="min-h-[44px] w-full rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg)] px-3 font-mono text-xs text-[var(--fg-muted)]"
-                />
-                <Button
-                  size="sm"
-                  variant="inverted"
-                  onClick={() => void copyReferral(referralUrl, 'Referral link')}
-                >
-                  <Copy aria-hidden="true" className="size-3.5" />
-                  Copy
-                </Button>
-              </div>
             </div>
           </div>
         </section>
 
-        {/* Earnings Chart + Per-Event Breakdown */}
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-            <div className="mb-4 flex items-baseline justify-between">
-              <div>
-                <h2 className="font-display text-base font-semibold text-[var(--fg)]">
-                  Earnings by Event
-                </h2>
-                <p className="text-xs text-[var(--fg-muted)]">Commission in INR</p>
-              </div>
-              <span className="num text-xs text-[var(--fg-muted)]">
-                {chartData.length} events
-              </span>
+        <StatStrip columns={4}>
+          <StatCard label="Total earned" value={moneyAlways(totalCommissionPaise)} lead />
+          <StatCard label="Withdrawable" value={moneyAlways(pendingCommissionPaise)} />
+          <StatCard label="Tickets sold" value={ticketsSold.toLocaleString('en-IN')} />
+          <StatCard label="Orders" value={linkUses} />
+        </StatStrip>
+
+        {/* Chart + Breakdown */}
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section className="rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 sm:p-5">
+            <div className="mb-3 flex items-baseline justify-between">
+              <h2 className="font-poster text-xl text-[var(--fg)]">EARNINGS BY EVENT</h2>
+              <span className="num text-xs text-[var(--fg-muted)]">{chartData.length} events</span>
             </div>
-            <div className="h-[210px] w-full">
+            <div className="h-[200px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid stroke="#2b2b2b" vertical={false} />
+                  <CartesianGrid stroke="rgba(255,255,255,0.1)" vertical={false} />
                   <XAxis
                     dataKey="name"
-                    tick={{ fill: '#888888', fontSize: 11 }}
-                    axisLine={{ stroke: '#2b2b2b' }}
+                    tick={{ fill: '#A9A39A', fontSize: 11 }}
+                    axisLine={{ stroke: 'rgba(255,255,255,0.14)' }}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fill: '#888888', fontSize: 11 }}
+                    tick={{ fill: '#A9A39A', fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
-                    width={48}
+                    width={46}
                     tickFormatter={(v) => `₹${v}`}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#111111',
-                      border: '1px solid #2e2e2e',
+                      backgroundColor: '#131316',
+                      border: '1px solid rgba(255,255,255,0.24)',
                       borderRadius: '6px',
                       fontSize: '12px',
-                      color: '#ffffff',
+                      color: '#F7F5F0',
                     }}
                     formatter={(val) => [`₹${Number(val ?? 0).toLocaleString('en-IN')}`, 'Commission']}
                   />
-                  <Bar dataKey="commission_inr" fill="#9d6bff" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="commission_inr" fill="#FF5B1F" radius={[3, 3, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </section>
 
-          <section className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)]">
-            <div className="border-b border-[var(--border)] px-5 py-4">
-              <h2 className="font-display text-base font-semibold text-[var(--fg)]">
-                Per-Event Breakdown
-              </h2>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--border)] text-left text-xs font-normal text-[var(--fg-muted)]">
-                    <th className="px-5 py-2.5 font-normal">Event</th>
-                    <th className="num px-4 py-2.5 font-normal">Orders</th>
-                    <th className="num px-4 py-2.5 font-normal">Tickets</th>
-                    <th className="num px-5 py-2.5 font-normal">Commission</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {eventBreakdown.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="px-5 py-8 text-center text-xs text-[var(--fg-muted)]">
-                        Share your referral link to start tracking ticket conversions.
-                      </td>
-                    </tr>
-                  ) : (
-                    eventBreakdown.map((ev) => (
-                      <tr key={ev.event_id} className="hover:bg-[var(--bg-raised)]/40">
-                        <td className="px-5 py-3 font-medium text-[var(--fg)]">
-                          {ev.event_title}
-                        </td>
-                        <td className="num px-4 py-3 text-[var(--fg-muted)]">{ev.orders_count}</td>
-                        <td className="num px-4 py-3 text-[var(--fg)]">{ev.tickets_sold}</td>
-                        <td className="num px-5 py-3 font-medium text-[var(--fg)]">
-                          {moneyAlways(ev.commission_paise)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+          <section className="rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 sm:p-5">
+            <h2 className="font-poster mb-3 text-xl text-[var(--fg)]">EVENT BREAKDOWN</h2>
+            {eventBreakdown.length === 0 ? (
+              <p className="py-8 text-center text-xs text-[var(--fg-muted)]">
+                Share your referral link to track ticket conversions.
+              </p>
+            ) : (
+              <div className="grid gap-2.5">
+                {eventBreakdown.map((ev) => (
+                  <div
+                    key={ev.event_id}
+                    className="flex items-center justify-between gap-3 rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-[var(--fg)]">{ev.event_title}</p>
+                      <p className="num text-xs text-[var(--fg-muted)]">
+                        {ev.orders_count} orders · {ev.tickets_sold} passes
+                      </p>
+                    </div>
+                    <span className="num shrink-0 text-base font-extrabold text-[var(--acid)]">
+                      {moneyAlways(ev.commission_paise)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         </div>
 
-        {/* Referral Commission Ledger */}
-        <section className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)]">
-          <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
-            <div>
-              <h2 className="font-display text-base font-semibold text-[var(--fg)]">
-                Commission Ledger
-              </h2>
-              <p className="text-xs text-[var(--fg-muted)]">
-                Every confirmed order attributed to {promoter.referral_code}
-              </p>
+        {/* Referral Ledger (Card-ified for mobile!) */}
+        <section className="rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 sm:p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-poster text-xl text-[var(--fg)]">COMMISSION LEDGER</h2>
+            <span className="num text-xs text-[var(--fg-muted)]">{referrals.length} orders</span>
+          </div>
+
+          {referrals.length === 0 ? (
+            <p className="py-8 text-center text-xs text-[var(--fg-muted)]">No referred orders yet.</p>
+          ) : (
+            <div className="grid gap-2.5">
+              {referrals.map((r) => (
+                <div
+                  key={r.id}
+                  className="flex flex-col justify-between gap-2 rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-3.5 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-[var(--fg)]">{r.buyer_name}</span>
+                      <Badge
+                        variant={
+                          r.status === 'paid'
+                            ? 'success'
+                            : r.status === 'approved'
+                              ? 'acid'
+                              : r.status === 'voided'
+                                ? 'destructive'
+                                : 'default'
+                        }
+                      >
+                        {r.status}
+                      </Badge>
+                    </div>
+                    <Link
+                      href={`/events/${r.event_slug}`}
+                      className="mt-0.5 inline-flex items-center gap-1 text-xs text-[var(--fg-muted)] hover:text-[var(--orange)]"
+                    >
+                      <span>{r.event_title}</span>
+                      <ArrowUpRight aria-hidden="true" className="size-3" />
+                    </Link>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 sm:text-right">
+                    <span className="num text-xs text-[var(--fg-muted)]">
+                      {r.quantity}× · {formatISTDate(r.created_at, { short: true })}
+                    </span>
+                    <span className="num text-base font-extrabold text-[var(--acid)]">
+                      {moneyAlways(r.commission_paise)}
+                    </span>
+                  </div>
+                </div>
+              ))}
             </div>
-            <span className="num text-xs text-[var(--fg-muted)]">{referrals.length} entries</span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-left text-xs font-normal text-[var(--fg-muted)]">
-                  <th className="px-5 py-2.5 font-normal">Guest &amp; Event</th>
-                  <th className="px-4 py-2.5 font-normal">Status</th>
-                  <th className="num px-4 py-2.5 font-normal">Qty</th>
-                  <th className="num px-4 py-2.5 font-normal">Order Total</th>
-                  <th className="num px-4 py-2.5 font-normal">Your Cut</th>
-                  <th className="px-5 py-2.5 text-right font-normal">Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {referrals.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-8 text-center text-xs text-[var(--fg-muted)]">
-                      No referred orders yet.
-                    </td>
-                  </tr>
-                ) : (
-                  referrals.map((r) => (
-                    <tr key={r.id} className="hover:bg-[var(--bg-raised)]/40">
-                      <td className="px-5 py-3">
-                        <p className="font-medium text-[var(--fg)]">{r.buyer_name}</p>
-                        <Link
-                          href={`/events/${r.event_slug}`}
-                          className="inline-flex items-center gap-1 text-xs text-[var(--fg-muted)] hover:text-[var(--fg)]"
-                        >
-                          <span>{r.event_title}</span>
-                          <ArrowUpRight aria-hidden="true" className="size-3" />
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge
-                          variant={
-                            r.status === 'paid'
-                              ? 'success'
-                              : r.status === 'approved'
-                                ? 'accent'
-                                : r.status === 'voided'
-                                  ? 'destructive'
-                                  : 'default'
-                          }
-                        >
-                          {r.status}
-                        </Badge>
-                      </td>
-                      <td className="num px-4 py-3 text-[var(--fg)]">{r.quantity}</td>
-                      <td className="num px-4 py-3 text-[var(--fg-muted)]">
-                        {moneyAlways(r.order_total_paise)}
-                      </td>
-                      <td className="num px-4 py-3 font-medium text-[var(--fg)]">
-                        {moneyAlways(r.commission_paise)}
-                      </td>
-                      <td className="px-5 py-3 text-right text-xs text-[var(--fg-muted)] whitespace-nowrap">
-                        {formatISTDate(r.created_at, { short: true })}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          )}
         </section>
 
         {payouts.length > 0 ? (
-          <section className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)]">
-            <div className="border-b border-[var(--border)] px-5 py-4">
-              <h2 className="font-display text-base font-semibold text-[var(--fg)]">
-                Payout Requests ({payouts.length})
-              </h2>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--border)] text-left text-xs font-normal text-[var(--fg-muted)]">
-                    <th className="px-5 py-2.5 font-normal">Payout ID</th>
-                    <th className="px-4 py-2.5 font-normal">Status</th>
-                    <th className="px-4 py-2.5 font-normal">Requested (IST)</th>
-                    <th className="num px-5 py-2.5 font-normal">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {payouts.map((py) => (
-                    <tr key={py.id}>
-                      <td className="px-5 py-3 font-mono text-xs text-[var(--fg)]">{py.id}</td>
-                      <td className="px-4 py-3">
-                        <Badge variant={py.status === 'processed' ? 'success' : 'warning'}>
-                          {py.status}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-[var(--fg-muted)]">
-                        {formatISTDate(py.created_at)}
-                      </td>
-                      <td className="num px-5 py-3 font-medium text-[var(--fg)]">
-                        {moneyAlways(py.amount_paise)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <section className="rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 sm:p-5">
+            <h2 className="font-poster mb-3 text-xl text-[var(--fg)]">
+              PAYOUT REQUESTS ({payouts.length})
+            </h2>
+            <div className="grid gap-2">
+              {payouts.map((py) => (
+                <div
+                  key={py.id}
+                  className="flex items-center justify-between gap-3 rounded-[4px] border border-[var(--line)] bg-[var(--bg)] p-3"
+                >
+                  <div>
+                    <p className="num text-xs font-bold text-[var(--fg)]">{py.id}</p>
+                    <p className="num text-xs text-[var(--fg-muted)]">
+                      {formatISTDate(py.created_at)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={py.status === 'processed' ? 'success' : 'warning'}>
+                      {py.status}
+                    </Badge>
+                    <span className="num text-sm font-bold text-[var(--fg)]">
+                      {moneyAlways(py.amount_paise)}
+                    </span>
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
         ) : null}

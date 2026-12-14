@@ -3,11 +3,11 @@
 import { useState, type MouseEvent } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { ArrowUpRight, Calendar, Heart, Lock, MapPin, Users } from 'lucide-react'
+import { ArrowUpRight, Heart, Lock, MapPin, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { triggerHaptic } from '@/lib/haptics'
 import { EVENT_CATEGORY_LABELS, money, type EventCategory } from '@/lib/types'
-import { Badge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
+import { getPhotoFallback, StickerBadge, TapeStrip } from './FlyerPrimitives'
 
 export interface EventCardData {
   id: string
@@ -39,6 +39,7 @@ export interface EventCardProps {
   href?: string
   isFavorited?: boolean
   onToggleFavorite?: (eventId: string, nextValue: boolean) => void | Promise<void>
+  tilt?: 'a' | 'b' | 'none'
   className?: string
 }
 
@@ -61,7 +62,7 @@ function formatIstDateBadge(iso: string) {
     minute: '2-digit',
     hour12: true,
   }).format(date)
-  return { dateStr, timeStr }
+  return { dateStr: dateStr.toUpperCase(), timeStr: timeStr.toUpperCase() }
 }
 
 function formatCategoryLabel(raw?: string | null): string {
@@ -89,6 +90,7 @@ export function EventCard({
   href,
   isFavorited = false,
   onToggleFavorite,
+  tilt = 'none',
   className,
 }: EventCardProps) {
   const [favorited, setFavorited] = useState(isFavorited)
@@ -116,6 +118,7 @@ export function EventCard({
   async function handleFavoriteClick(e: MouseEvent<HTMLButtonElement>) {
     e.preventDefault()
     e.stopPropagation()
+    triggerHaptic('tap')
     const next = !favorited
     setFavorited(next)
     try {
@@ -125,137 +128,129 @@ export function EventCard({
     }
   }
 
-  const hasCover = Boolean(event.cover) && !imgError
+  const resolvedSrc = !imgError && event.cover ? event.cover : getPhotoFallback(event.id || event.title)
 
   return (
-    <Card
-      interactive
-      glowOnHover
-      className={cn('group relative flex h-full flex-col overflow-hidden', className)}
+    <article
+      className={cn(
+        'flyer-card group relative flex h-full flex-col overflow-visible p-2.5',
+        tilt === 'a' && 'flyer-tilt-a',
+        tilt === 'b' && 'flyer-tilt-b',
+        className
+      )}
     >
-      {/* Cover media */}
-      <Link href={targetHref} className="relative block aspect-[16/10] w-full overflow-hidden bg-[var(--bg-raised)]">
-        {hasCover ? (
-          <Image
-            src={event.cover!}
-            alt={event.title}
-            fill
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-            unoptimized={!isOptimizableSrc(event.cover!)}
-            onError={() => setImgError(true)}
-            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-        ) : (
-          <div className="flex size-full items-center justify-center bg-[var(--bg-raised)] text-xs font-medium text-[var(--fg-muted)]">
-            Afterhours Mumbai
-          </div>
-        )}
+      {/* Masking tape strip holding the flyer */}
+      <TapeStrip
+        tilt={tilt === 'b' ? '2.5deg' : '-2.5deg'}
+        className="absolute -top-2.5 left-1/2 z-20 -translate-x-1/2"
+      />
 
-        {/* Scrim for top badges */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[oklch(0.08_0_0/0.85)] via-transparent to-[oklch(0.08_0_0/0.45)]"
+      {/* Cover media framed in black risograph ink border */}
+      <Link
+        href={targetHref}
+        onClick={() => triggerHaptic('tap')}
+        className="relative block aspect-[16/10] w-full overflow-hidden rounded-[4px] border-2 border-[var(--ink)] bg-[var(--ink)]"
+      >
+        <Image
+          src={resolvedSrc}
+          alt={event.title}
+          fill
+          sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 32vw"
+          unoptimized={!isOptimizableSrc(resolvedSrc)}
+          onError={() => setImgError(true)}
+          className="object-cover transition-transform duration-200 group-hover:scale-[1.03]"
         />
 
-        {/* IST Date + Time badge */}
-        <div className="absolute top-3 left-3 flex items-center gap-1.5 rounded-[var(--radius-full)] border border-[oklch(1_0_0/0.14)] bg-[oklch(0.08_0_0/0.85)] px-2.5 py-1 text-xs font-medium text-[var(--fg)]">
-          <Calendar aria-hidden="true" className="size-3.5 text-[var(--accent-glow)]" />
-          <span className="num">
-            {dateStr} · {timeStr}
-          </span>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/30"
+        />
+
+        {/* Top-left sticker */}
+        <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5">
+          <StickerBadge tone="acid" tilt="-2deg">
+            {genreLabel}
+          </StickerBadge>
+          {event.is_private ? (
+            <StickerBadge tone="pink" tilt="1.5deg">
+              <Lock aria-hidden="true" className="size-3" />
+              Invite
+            </StickerBadge>
+          ) : null}
         </div>
 
-        {/* Genre & private pill */}
-        <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-1.5">
-          <Badge variant="accent" className="bg-[oklch(0.12_0_0/0.88)]">
-            {genreLabel}
-          </Badge>
-          {event.is_private ? (
-            <Badge variant="outline" className="border-[oklch(1_0_0/0.2)] bg-[oklch(0.12_0_0/0.88)] text-[var(--fg)]">
-              <Lock aria-hidden="true" className="size-3" />
-              Invite only
-            </Badge>
-          ) : null}
+        {/* Bottom-left date stamp */}
+        <div className="num absolute bottom-2 left-2.5 rounded-[4px] border border-white/25 bg-black/85 px-2 py-0.5 text-[11px] font-bold tracking-wider text-[var(--fg)]">
+          {dateStr} · {timeStr}
         </div>
       </Link>
 
-      {/* Favorite heart toggle (outside Link so click never navigates) */}
-      <button
-        type="button"
-        onClick={handleFavoriteClick}
-        aria-pressed={favorited}
-        aria-label={favorited ? `Remove ${event.title} from saved events` : `Save ${event.title}`}
-        className="absolute top-2 right-2 z-10 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-[oklch(1_0_0/0.14)] bg-[oklch(0.08_0_0/0.82)] text-[var(--fg)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent-glow)]"
-      >
-        <Heart
-          aria-hidden="true"
+      {/* Favorite button (>=44px touch target) */}
+      {onToggleFavorite ? (
+        <button
+          type="button"
+          onClick={handleFavoriteClick}
+          aria-label={favorited ? `Remove ${event.title} from saved` : `Save ${event.title}`}
+          aria-pressed={favorited}
           className={cn(
-            'size-4 transition-colors',
-            favorited && 'fill-[var(--accent)] text-[var(--accent)]'
+            'absolute top-4 right-4 z-10 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border-2 border-[var(--ink)] transition-colors',
+            favorited
+              ? 'bg-[var(--pink)] text-white shadow-[2px_2px_0_#0A0A0B]'
+              : 'bg-[var(--paper)]/92 text-[var(--ink)] hover:bg-[var(--acid)]'
           )}
-        />
-      </button>
+        >
+          <Heart aria-hidden="true" className={cn('size-4', favorited && 'fill-current')} />
+        </button>
+      ) : null}
 
-      {/* Body */}
-      <div className="flex flex-1 flex-col gap-3 p-4">
+      {/* Poster Flyer Body */}
+      <div className="flex flex-1 flex-col justify-between gap-2.5 pt-3 pb-1 px-1">
         <div className="space-y-1.5">
           <Link href={targetHref} className="block">
-            <h3 className="line-clamp-2 font-display text-lg font-semibold leading-snug text-[var(--fg)] transition-colors group-hover:text-[var(--accent-glow)]">
+            <h3 className="font-poster line-clamp-2 text-[22px] text-[var(--ink)] transition-colors group-hover:text-[var(--orange)]">
               {event.title}
             </h3>
           </Link>
-          <p className="flex items-center gap-1.5 text-sm text-[var(--fg-muted)]">
-            <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-[var(--fg-muted)]" />
-            <span className="truncate">{locationText}</span>
+
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-[var(--ink)]/75">
+            <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-[var(--orange)]" />
+            <span className="line-clamp-1">{locationText}</span>
           </p>
         </div>
 
-        {/* Live remaining spots */}
-        <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs">
-          {isSoldOut ? (
-            <Badge variant="destructive">Sold out</Badge>
-          ) : isLowStock ? (
-            <span className="num flex items-center gap-1.5 font-medium text-[var(--warning)]">
-              <Users aria-hidden="true" className="size-3.5" />
-              {remaining} spots left
+        {/* Bottom tear strip: Price & CTA */}
+        <div className="mt-1 flex items-center justify-between gap-2 border-t-2 border-dashed border-[var(--paper-line)] pt-2.5">
+          <div className="flex items-baseline gap-2">
+            <span className="num text-lg font-extrabold text-[var(--ink)]">
+              {pricePaise === 0 ? 'FREE' : money(pricePaise)}
             </span>
-          ) : remaining !== null ? (
-            <span className="num flex items-center gap-1.5 text-[var(--fg-muted)]">
-              <Users aria-hidden="true" className="size-3.5" />
-              {remaining} spots available
-            </span>
-          ) : (
-            <span className="text-[var(--fg-muted)]">
-              {event.approval_required ? 'Host approval' : 'Instant QR pass'}
-            </span>
-          )}
+            {remaining !== null ? (
+              <span
+                className={cn(
+                  'num inline-flex items-center gap-1 text-[11px] font-bold uppercase',
+                  isSoldOut
+                    ? 'text-[#B91C1C]'
+                    : isLowStock
+                      ? 'text-[var(--orange)]'
+                      : 'text-[var(--ink)]/65'
+                )}
+              >
+                <Users aria-hidden="true" className="size-3" />
+                {isSoldOut ? 'Sold out' : isLowStock ? `${remaining} left` : `${remaining} spots`}
+              </span>
+            ) : null}
+          </div>
+
+          <Link
+            href={targetHref}
+            onClick={() => triggerHaptic('tap')}
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-3 text-xs font-extrabold tracking-wide text-[var(--ink)] uppercase shadow-[2px_2px_0_#0A0A0B] transition-transform active:translate-y-[1px]"
+          >
+            <span>{event.approval_required ? 'RSVP' : 'Book'}</span>
+            <ArrowUpRight aria-hidden="true" className="size-4" />
+          </Link>
         </div>
       </div>
-
-      {/* Footer: Price + Book CTA */}
-      <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] px-4 py-3">
-        <div className="flex flex-col">
-          <span className="text-[11px] text-[var(--fg-muted)]">
-            {pricePaise > 0 ? 'Entry from' : 'Entry'}
-          </span>
-          <span className="num font-display text-base font-semibold text-[var(--fg)]">
-            {isSoldOut ? 'Waitlist' : money(pricePaise)}
-          </span>
-        </div>
-
-        <Link
-          href={targetHref}
-          className={cn(
-            'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-sm)] px-4 text-sm font-medium transition-colors',
-            isSoldOut
-              ? 'border border-[var(--border-bright)] bg-transparent text-[var(--fg-muted)] hover:bg-[var(--bg-raised)] hover:text-[var(--fg)]'
-              : 'bg-[oklch(0.50_0.27_295)] text-[var(--fg)] hover:bg-[var(--accent)]'
-          )}
-        >
-          <span>{isSoldOut ? 'View' : event.approval_required ? 'Request' : 'Book'}</span>
-          <ArrowUpRight aria-hidden="true" className="size-4" />
-        </Link>
-      </div>
-    </Card>
+    </article>
   )
 }

@@ -23,20 +23,17 @@ export function Textarea({
   const helperId = `${textareaId}-helper`
   const errorId = `${textareaId}-error`
 
-  const describedBy = [
-    ariaDescribedBy,
-    helper ? helperId : null,
-    error ? errorId : null,
-  ]
-    .filter(Boolean)
-    .join(' ') || undefined
+  const describedBy =
+    [ariaDescribedBy, helper ? helperId : null, error ? errorId : null]
+      .filter(Boolean)
+      .join(' ') || undefined
 
   return (
     <div className={cn('grid gap-1.5', containerClassName)}>
       {label ? (
-        <label htmlFor={textareaId} className="text-sm font-medium text-[var(--fg)]">
+        <label htmlFor={textareaId} className="text-sm font-semibold text-[var(--fg)]">
           {label}
-          {props.required ? <span className="ml-1 text-[var(--accent)]" aria-hidden="true">*</span> : null}
+          {props.required ? <span className="ml-1 text-[var(--orange)]" aria-hidden="true">*</span> : null}
         </label>
       ) : null}
       <textarea
@@ -45,16 +42,16 @@ export function Textarea({
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
         className={cn(
-          'min-h-[112px] w-full resize-y rounded-[var(--radius-sm)] border bg-[var(--bg-elevated)] px-3.5 py-2.5 text-sm text-[var(--fg)] placeholder:text-[var(--fg-muted)]/60 transition-colors duration-150 disabled:opacity-50',
+          'min-h-[112px] w-full resize-y rounded-[var(--radius-card)] border bg-[var(--bg-elevated)] px-3.5 py-3 text-base text-[var(--fg)] placeholder:text-[var(--fg-muted)]/60 transition-colors duration-150 disabled:opacity-50',
           error
             ? 'border-[var(--destructive)] focus-visible:outline-[var(--destructive)]'
-            : 'border-[var(--border-bright)] hover:border-[var(--fg-subtle)] focus-visible:border-[var(--accent)]',
+            : 'border-[var(--border-bright)] hover:border-[var(--fg-muted)] focus-visible:border-[var(--orange)]',
           className
         )}
         {...props}
       />
       {error ? (
-        <p id={errorId} role="alert" className="text-xs text-[oklch(0.82_0.16_25)]">
+        <p id={errorId} role="alert" className="text-sm text-[#FF8CA0]">
           {error}
         </p>
       ) : helper ? (

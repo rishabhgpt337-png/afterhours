@@ -15,8 +15,8 @@ export function Skeleton({
       data-slot="skeleton"
       aria-hidden="true"
       className={cn(
-        'bg-[var(--bg-raised)]',
-        variant === 'block' && 'rounded-[var(--radius-md)]',
+        'skeleton-shimmer border border-[var(--line)]',
+        variant === 'block' && 'rounded-[var(--radius-card)]',
         variant === 'line' && 'h-4 rounded-[4px]',
         variant === 'circle' && 'rounded-full',
         className
