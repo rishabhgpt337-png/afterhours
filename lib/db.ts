@@ -135,19 +135,38 @@ async function connect(): Promise<DB> {
   const url = dbUrlFromEnv()
   if (!url) throw new Error('Set DATABASE_URL or start in demo mode (DEMO_MODE=true)')
   const isLocal = /@(localhost|127\.0\.0\.1)(:|\/)/i.test(url) && !/sslmode=require/i.test(url)
+  const poolMax = process.env.VERCEL ? 3 : 4
   const sqlClient = postgres(url, {
     prepare: false,
     fetch_types: false,
-    max: process.env.VERCEL ? 1 : 3,
+    max: poolMax,
     idle_timeout: 20,
     connect_timeout: 10,
     ...(isLocal ? {} : { ssl: 'require' }),
   })
 
+  // Prevent postgres-js from pipelining multiple queries onto the same socket,
+  // which stalls on Supabase's Supavisor pooler when Promise.all exceeds poolMax.
+  let active = 0
+  const waiters: Array<() => void> = []
+  const withSlot = async <T>(fn: () => Promise<T>): Promise<T> => {
+    if (active >= poolMax) {
+      await new Promise<void>((resolve) => waiters.push(resolve))
+    }
+    active += 1
+    try {
+      return await fn()
+    } finally {
+      active -= 1
+      const next = waiters.shift()
+      if (next) next()
+    }
+  }
+
   try {
     await ensureSchemaAndSeed(
-      (s) => sqlClient.unsafe(s),
-      async <T>(q: string) => ({ rows: (await sqlClient.unsafe(q)) as unknown as T[] }),
+      (s) => withSlot(() => sqlClient.unsafe(s)),
+      async <T>(q: string) => ({ rows: (await withSlot(() => sqlClient.unsafe(q))) as unknown as T[] }),
       { allowSchemaDrop: false }
     )
   } catch (err) {
@@ -160,16 +179,18 @@ async function connect(): Promise<DB> {
   }
 
   const adapter: DB = {
-    query: async <T = Record<string, unknown>>(query: string, params: unknown[] = []) =>
-      (await sqlClient.unsafe(query, normalizeParams(params) as never[])) as unknown as T[],
+    query: <T = Record<string, unknown>>(query: string, params: unknown[] = []) =>
+      withSlot(() => sqlClient.unsafe(query, normalizeParams(params) as never[]) as Promise<unknown>) as Promise<T[]>,
     transaction: <T>(run: (db: DB) => Promise<T>) =>
-      sqlClient.begin((tx) =>
-        run({
-          ...adapter,
-          query: async <R = Record<string, unknown>>(query: string, params: unknown[] = []) =>
-            (await tx.unsafe(query, normalizeParams(params) as never[])) as unknown as R[],
-        })
-      ) as unknown as Promise<T>,
+      withSlot(() =>
+        sqlClient.begin((tx) =>
+          run({
+            ...adapter,
+            query: async <R = Record<string, unknown>>(query: string, params: unknown[] = []) =>
+              (await tx.unsafe(query, normalizeParams(params) as never[])) as unknown as R[],
+          })
+        ) as unknown as Promise<T>
+      ),
   }
   return adapter
 }
