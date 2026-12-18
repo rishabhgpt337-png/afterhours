@@ -1,6 +1,4 @@
 import postgres from 'postgres'
-import { drizzle } from 'drizzle-orm/postgres-js'
-import { sql } from 'drizzle-orm'
 import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -26,16 +24,6 @@ export let isDemoRuntime = demo
 
 const normalizeParams = (params: unknown[] = []) =>
   params.map((value) => (value === undefined ? null : value))
-
-const parameterized = (query: string, params: unknown[]) => {
-  const safe = normalizeParams(params)
-  return sql.join(
-    query
-      .split(/(\$\d+)/)
-      .map((part, i) => (i % 2 ? sql.param(safe[Number(part.slice(1)) - 1]) : sql.raw(part))),
-    sql.raw('')
-  )
-}
 
 const LEGACY_DROP_SQL = `
   DROP TABLE IF EXISTS
@@ -149,7 +137,10 @@ async function connect(): Promise<DB> {
   const isLocal = /@(localhost|127\.0\.0\.1)(:|\/)/i.test(url) && !/sslmode=require/i.test(url)
   const sqlClient = postgres(url, {
     prepare: false,
-    max: 4,
+    fetch_types: false,
+    max: 3,
+    idle_timeout: 20,
+    connect_timeout: 10,
     ...(isLocal ? {} : { ssl: 'require' }),
   })
 
@@ -168,18 +159,17 @@ async function connect(): Promise<DB> {
     throw err
   }
 
-  const pg = drizzle(sqlClient)
   const adapter: DB = {
     query: async <T = Record<string, unknown>>(query: string, params: unknown[] = []) =>
-      (await pg.execute(parameterized(query, params))) as unknown as T[],
-    transaction: (run) =>
-      pg.transaction((tx) =>
+      (await sqlClient.unsafe(query, normalizeParams(params) as never[])) as unknown as T[],
+    transaction: <T>(run: (db: DB) => Promise<T>) =>
+      sqlClient.begin((tx) =>
         run({
           ...adapter,
-          query: async <T = Record<string, unknown>>(query: string, params: unknown[] = []) =>
-            (await tx.execute(parameterized(query, params))) as unknown as T[],
+          query: async <R = Record<string, unknown>>(query: string, params: unknown[] = []) =>
+            (await tx.unsafe(query, normalizeParams(params) as never[])) as unknown as R[],
         })
-      ),
+      ) as unknown as Promise<T>,
   }
   return adapter
 }
