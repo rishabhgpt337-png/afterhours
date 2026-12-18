@@ -336,6 +336,8 @@ export async function POST(req: Request) {
         const e164Phone = normalizePhone(rawPhone)
 
         if (hasSupabase && !demo) {
+          const jar = await cookies()
+          jar.delete('ah_demo_otp')
           const client = await createSupabaseServerClient()
           const { error } = await client.auth.signInWithOtp({ phone: e164Phone })
           if (error) throw new AppError(error.message, 400)
@@ -352,6 +354,8 @@ export async function POST(req: Request) {
             const client = await createSupabaseServerClient()
             const { error } = await client.auth.signInWithOtp({ phone: e164Phone })
             if (!error) {
+              const jar = await cookies()
+              jar.delete('ah_demo_otp')
               return Response.json({
                 ok: true,
                 phone: e164Phone,
@@ -396,7 +400,8 @@ export async function POST(req: Request) {
         const jar = await cookies()
         const demoCookie = jar.get('ah_demo_otp')?.value
 
-        if (hasSupabase && !demoCookie) {
+        if (hasSupabase && (!demo || !demoCookie)) {
+          jar.delete('ah_demo_otp')
           const client = await createSupabaseServerClient()
           const { data, error } = await client.auth.verifyOtp({
             phone: e164Phone,
@@ -463,6 +468,8 @@ export async function POST(req: Request) {
 
       if (action === 'email') {
         if (hasSupabase && !demo) {
+          const jar = await cookies()
+          jar.delete('ah_demo_otp')
           const client = await createSupabaseServerClient()
           const { error } = await client.auth.signInWithOtp({
             email: parsedAuth.email,
@@ -483,6 +490,8 @@ export async function POST(req: Request) {
               options: { emailRedirectTo: callbackUrl.href },
             })
             if (!error) {
+              const jar = await cookies()
+              jar.delete('ah_demo_otp')
               return Response.json({
                 ok: true,
                 message: 'Check your email for the 6-digit code or magic link.',
@@ -521,7 +530,8 @@ export async function POST(req: Request) {
       const jar = await cookies()
       const demoCookie = jar.get('ah_demo_otp')?.value
 
-      if (hasSupabase && !demoCookie) {
+      if (hasSupabase && (!demo || !demoCookie)) {
+        jar.delete('ah_demo_otp')
         const client = await createSupabaseServerClient()
         const { data, error } = await client.auth.verifyOtp({
           email: parsedAuth.email,

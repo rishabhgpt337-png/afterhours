@@ -41,10 +41,10 @@ export async function GET(req: Request) {
           const db = await database()
           await syncSupabaseUserProfile(db, data.user)
         }
-      } else if (tokenHash && type) {
+      } else if (tokenHash && type && type !== 'sms' && type !== 'phone_change') {
         const { data, error } = await auth.auth.verifyOtp({
           token_hash: tokenHash,
-          type: type === 'sms' || type === 'phone_change' ? 'email' : type,
+          type,
         })
         failed = Boolean(error)
         if (error) failureReason = error.message
