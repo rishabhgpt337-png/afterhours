@@ -138,7 +138,7 @@ async function connect(): Promise<DB> {
   const sqlClient = postgres(url, {
     prepare: false,
     fetch_types: false,
-    max: 3,
+    max: process.env.VERCEL ? 1 : 3,
     idle_timeout: 20,
     connect_timeout: 10,
     ...(isLocal ? {} : { ssl: 'require' }),
