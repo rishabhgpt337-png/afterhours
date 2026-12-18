@@ -1,4 +1,4 @@
-import { isEventOrganizerOrStaff, requireUser } from '@/lib/auth'
+import { AuthError, isEventOrganizerOrStaff, requireUser } from '@/lib/auth'
 import { database, one } from '@/lib/db'
 import { getUnlockedPrivateAddress } from '@/lib/events'
 import { generateEventIcs } from '@/lib/ics'
@@ -96,7 +96,7 @@ export async function GET(
       },
     })
   } catch (error) {
-    if (error instanceof AppError) {
+    if (error instanceof AuthError || error instanceof AppError) {
       return Response.json({ error: error.message }, { status: error.status })
     }
     console.error(error)

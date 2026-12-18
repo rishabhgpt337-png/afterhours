@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { requireUser } from '@/lib/auth'
+import { AuthError, requireUser } from '@/lib/auth'
 import { database, one } from '@/lib/db'
 import { getUnlockedPrivateAddress } from '@/lib/events'
 import { AppError, audit, requestRefund } from '@/lib/payments'
@@ -161,7 +161,7 @@ export async function GET() {
       { headers: { 'Cache-Control': 'private, no-store' } }
     )
   } catch (error) {
-    if (error instanceof AppError) {
+    if (error instanceof AuthError || error instanceof AppError) {
       return Response.json({ error: error.message }, { status: error.status })
     }
     console.error(error)
@@ -469,7 +469,7 @@ export async function POST(req: Request) {
     if (error instanceof z.ZodError) {
       return Response.json({ error: error.issues[0]?.message || 'Invalid input.' }, { status: 400 })
     }
-    if (error instanceof AppError) {
+    if (error instanceof AuthError || error instanceof AppError) {
       return Response.json({ error: error.message }, { status: error.status })
     }
     console.error(error)
