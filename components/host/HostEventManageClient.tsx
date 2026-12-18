@@ -681,7 +681,7 @@ export function HostEventManageClient({
                 </span>
               </div>
               <div className="flex items-center justify-between py-2.5">
-                <span className="text-[var(--fg-muted)]">Afterhours platform fee</span>
+                <span className="text-[var(--fg-muted)]">dwn2night platform fee</span>
                 <span className="num text-[var(--fg-muted)]">
                   -{moneyAlways(event.platform_fee_paise)}
                 </span>
@@ -712,7 +712,7 @@ export function HostEventManageClient({
             </div>
             <Input
               label="Co-host handle or email"
-              placeholder="@zoya_pali or host@afterhours.in"
+              placeholder="@zoya_pali or host@dwn2night.in"
               value={cohostHandle}
               onChange={(e) => setCohostHandle(e.target.value)}
             />

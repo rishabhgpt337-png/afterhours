@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: event.title,
     description: event.is_private
-      ? `${event.area}, Mumbai — Invite-only gathering on Afterhours.`
+      ? `${event.area}, Mumbai — Invite-only gathering on dwn2night.`
       : event.description.slice(0, 155),
     openGraph: {
       title: event.title,

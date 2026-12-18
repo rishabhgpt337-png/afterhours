@@ -181,7 +181,7 @@ export function CheckoutClient({
     resolver: zodResolver(attendeeFormSchema),
     defaultValues: {
       attendeeName: viewer?.display_name || '',
-      attendeeEmail: viewer?.username ? `${viewer.username}@afterhours.in` : '',
+      attendeeEmail: viewer?.username ? `${viewer.username}@dwn2night.in` : '',
       attendeePhone: viewer?.phone || '',
       ageAccepted: false,
     },
@@ -356,7 +356,7 @@ export function CheckoutClient({
       key: rzp.key,
       amount: rzp.amount,
       currency: 'INR',
-      name: 'afterhours Mumbai',
+      name: 'dwn2night Mumbai',
       description: event.title,
       order_id: rzp.orderId,
       method: {

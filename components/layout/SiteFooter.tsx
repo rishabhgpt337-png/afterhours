@@ -110,7 +110,7 @@ export function SiteFooter({ demoMode = false }: SiteFooterProps) {
         </div>
 
         <div className="mt-8 flex flex-col gap-2 border-t border-[var(--line)] pt-5 font-mono text-xs text-[var(--fg-muted)] sm:flex-row sm:items-center sm:justify-between">
-          <p>&copy; {new Date().getFullYear()} afterhours Mumbai</p>
+          <p>&copy; {new Date().getFullYear()} dwn2night Mumbai</p>
           <p>IST (Asia/Kolkata) · INR ₹</p>
         </div>
       </div>

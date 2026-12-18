@@ -71,6 +71,7 @@ export function SheetContent({
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/80 transition-opacity duration-150" />
       <DialogPrimitive.Content
         data-slot="sheet-content"
+        data-lenis-prevent=""
         style={
           side === 'bottom' && dragY > 0
             ? {

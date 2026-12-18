@@ -87,7 +87,7 @@ export function ClubOnboardingClient({
         title: existingClub ? 'Venue profile updated' : 'Club onboarding submitted',
         description: demoMode
           ? 'Venue verified and subscription active in Demo Mode.'
-          : 'KYC submitted for Afterhours review.',
+          : 'KYC submitted for dwn2night review.',
         variant: 'success',
       })
       router.push('/club')

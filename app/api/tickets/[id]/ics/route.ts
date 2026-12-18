@@ -86,7 +86,7 @@ export async function GET(
       url: eventUrl,
     })
 
-    const filename = `${slugify(row.title) || 'afterhours-event'}.ics`
+    const filename = `${slugify(row.title) || 'dwn2night-event'}.ics`
     return new Response(ics, {
       status: 200,
       headers: {

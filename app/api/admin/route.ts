@@ -294,7 +294,7 @@ export async function POST(req: Request) {
               `notif-${randomUUID().slice(0, 12)}`,
               host.id,
               `Host account ${payload.operation}d`,
-              `Your Afterhours host verification status was updated (${payload.operation}).`,
+              `Your dwn2night host verification status was updated (${payload.operation}).`,
             ]
           )
 

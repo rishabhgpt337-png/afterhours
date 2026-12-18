@@ -228,10 +228,21 @@ export function HomeClient({
             </button>
           </div>
 
-          {/* Oversized Condensed Poster + Glitch Hero Title */}
+          {/* Oversized Condensed Poster + Hero Title */}
           <div className="space-y-3">
-            <p className="font-glitch-mark text-2xl text-[var(--orange)] sm:text-3xl">
-              afterhours // bom
+            <p className="inline-flex items-center gap-1.5 font-sans text-2xl font-bold tracking-[-0.04em] text-[#F7F5F0] lowercase sm:text-3xl">
+              <span>dwn2night</span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="currentColor"
+                className="-mt-2 -ml-1 size-3.5 text-[#F7F5F0]"
+              >
+                <path d="M8 0.5L9.4 6.6L15.5 8L9.4 9.4L8 15.5L6.6 9.4L0.5 8L6.6 6.6L8 0.5Z" />
+              </svg>
+              <span className="font-mono text-lg font-semibold tracking-normal text-[var(--orange)] sm:text-xl">
+                // bom
+              </span>
             </p>
             <h1
               style={{ fontSize: 'clamp(2.6rem, 11vw, 5rem)' }}

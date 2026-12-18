@@ -276,7 +276,7 @@ export function AdminSettingsClient({ config }: { config: PlatformConfig }) {
                 <dd className="num font-mono text-[var(--fg)]">{moneyAlways(ticketPreview.totalPaise)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-[var(--fg-muted)]">Afterhours commission</dt>
+                <dt className="text-[var(--fg-muted)]">dwn2night commission</dt>
                 <dd className="num font-mono text-[var(--accent)]">{moneyAlways(ticketPreview.platformFeePaise)}</dd>
               </div>
               <div className="flex justify-between">
@@ -311,7 +311,7 @@ export function AdminSettingsClient({ config }: { config: PlatformConfig }) {
                 <dd className="num font-mono text-[var(--fg)]">{moneyAlways(vipPreview.totalPaise)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-[var(--fg-muted)]">Afterhours commission</dt>
+                <dt className="text-[var(--fg-muted)]">dwn2night commission</dt>
                 <dd className="num font-mono text-[var(--accent)]">{moneyAlways(vipPreview.platformFeePaise)}</dd>
               </div>
               <div className="flex justify-between">

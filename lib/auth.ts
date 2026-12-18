@@ -103,9 +103,81 @@ export async function createSupabaseServerClient() {
 
 export const supabase = createSupabaseServerClient
 
-/** Resolve the currently active user profile (Demo cookie persona or Supabase Auth user). */
+/** Sync a Supabase Auth user into the local/Postgres profiles table. */
+export async function syncSupabaseUserProfile(
+  db: DB,
+  user: {
+    id: string
+    email?: string | null
+    phone?: string | null
+    email_confirmed_at?: string | null
+    phone_confirmed_at?: string | null
+    app_metadata?: Record<string, unknown>
+    user_metadata?: Record<string, unknown>
+  }
+): Promise<Profile | null> {
+  const meta = user.user_metadata ?? {}
+  const displayName =
+    (typeof meta.full_name === 'string' && meta.full_name) ||
+    (typeof meta.name === 'string' && meta.name) ||
+    (user.phone ? `Guest ${user.phone.slice(-4)}` : null) ||
+    user.email?.split('@')[0] ||
+    'Guest'
+  const avatar =
+    (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
+    (typeof meta.picture === 'string' && meta.picture) ||
+    null
+  const phone = user.phone || (typeof meta.phone === 'string' ? meta.phone : null) || null
+  const provider = typeof user.app_metadata?.provider === 'string' ? user.app_metadata.provider : ''
+  const isVerified = Boolean(
+    user.email_confirmed_at || user.phone_confirmed_at || provider === 'google'
+  )
+
+  await db.query(
+    `INSERT INTO profiles (id, display_name, avatar, phone, is_verified, verification_status)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (id) DO UPDATE SET
+       display_name = COALESCE(NULLIF(profiles.display_name, ''), EXCLUDED.display_name),
+       avatar = COALESCE(profiles.avatar, EXCLUDED.avatar),
+       phone = COALESCE(NULLIF(profiles.phone, ''), EXCLUDED.phone),
+       is_verified = profiles.is_verified OR EXCLUDED.is_verified,
+       verification_status = CASE
+         WHEN profiles.verification_status = 'verified' OR EXCLUDED.is_verified THEN 'verified'
+         ELSE profiles.verification_status
+       END`,
+    [
+      user.id,
+      displayName,
+      avatar,
+      phone,
+      isVerified,
+      isVerified ? 'verified' : 'unverified',
+    ]
+  )
+
+  return (await one<Profile>(db, 'SELECT * FROM profiles WHERE id = $1', user.id)) ?? null
+}
+
+/** Resolve the currently active user profile (Supabase Auth session if present, else Demo cookie). */
 export async function getSessionUser(): Promise<Profile | null> {
   const db = await database()
+  const { url, key } = supabaseConfig()
+
+  if (url && key) {
+    try {
+      const client = await createSupabaseServerClient()
+      const {
+        data: { user },
+        error,
+      } = await client.auth.getUser()
+      if (!error && user) {
+        return await syncSupabaseUserProfile(db, user)
+      }
+    } catch {
+      // Fall through to demo fallback when outside cookie request context
+    }
+  }
+
   if (demo || isDemoRuntime) {
     let personaId = 'demo-attendee'
     try {
@@ -120,33 +192,7 @@ export async function getSessionUser(): Promise<Profile | null> {
     return (await one<Profile>(db, 'SELECT * FROM profiles WHERE id = $1', 'demo-attendee')) ?? null
   }
 
-  const { url, key } = supabaseConfig()
-  if (!url || !key) return null
-
-  const client = await createSupabaseServerClient()
-  const {
-    data: { user },
-    error,
-  } = await client.auth.getUser()
-  if (error || !user) return null
-
-  const displayName =
-    user.user_metadata?.full_name ||
-    user.user_metadata?.name ||
-    user.email?.split('@')[0] ||
-    'Guest'
-  const avatar = user.user_metadata?.avatar_url || null
-
-  await db.query(
-    `INSERT INTO profiles (id, display_name, avatar)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (id) DO UPDATE SET
-       display_name = COALESCE(NULLIF(profiles.display_name, ''), EXCLUDED.display_name),
-       avatar = COALESCE(profiles.avatar, EXCLUDED.avatar)`,
-    [user.id, displayName, avatar]
-  )
-
-  return (await one<Profile>(db, 'SELECT * FROM profiles WHERE id = $1', user.id)) ?? null
+  return null
 }
 
 /** Compatibility alias returning Profile | undefined. */

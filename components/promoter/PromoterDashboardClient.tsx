@@ -298,7 +298,7 @@ export function PromoterDashboardClient({
     .reduce((s, r) => s + r.commission_paise, 0)
   const totalCommissionPaise = pendingCommissionPaise + paidCommissionPaise
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://afterhours.in'
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://dwn2night.in'
   const referralUrl = selectedEventSlug
     ? `${origin}/events/${selectedEventSlug}?ref=${promoter.referral_code}`
     : `${origin}/events?ref=${promoter.referral_code}`
@@ -319,7 +319,7 @@ export function PromoterDashboardClient({
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
-          title: `Use code ${promoter.referral_code} on afterhours`,
+          title: `Use code ${promoter.referral_code} on dwn2night`,
           text: `Book Mumbai tickets with my promoter code ${promoter.referral_code}`,
           url: referralUrl,
         })

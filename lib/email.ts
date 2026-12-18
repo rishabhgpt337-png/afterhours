@@ -9,7 +9,7 @@ export async function sendTicketEmail(db:DB,orderId:string){
   if(!row?.email) return
   const response=await fetch('https://api.resend.com/emails',{
     method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'ticket-'+orderId},
-    body:JSON.stringify({from,to:[row.email],subject:'Your Afterhours ticket is confirmed',text:'Your ticket for '+row.title+' is ready. View your QR code and venue details at '+new URL('/tickets',origin).href}),
+    body:JSON.stringify({from,to:[row.email],subject:'Your dwn2night ticket is confirmed',text:'Your ticket for '+row.title+' is ready. View your QR code and venue details at '+new URL('/tickets',origin).href}),
     signal:AbortSignal.timeout(10000)
   })
   if(!response.ok) throw new Error('Email provider rejected ticket confirmation')

@@ -181,7 +181,7 @@ export function ProfileBookingsClient({
       setProfile(data.profile)
       toast({
         title: 'Profile updated',
-        description: 'Your Afterhours profile details are saved.',
+        description: 'Your dwn2night profile details are saved.',
         variant: 'success',
       })
       router.refresh()
@@ -410,7 +410,7 @@ export function ProfileBookingsClient({
                             </Link>
                           ) : (
                             <span className="font-poster text-xl text-[var(--fg)]">
-                              Afterhours Order
+                              dwn2night Order
                             </span>
                           )}
                         </div>

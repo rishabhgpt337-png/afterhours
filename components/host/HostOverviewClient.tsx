@@ -172,7 +172,7 @@ export function HostOverviewClient({
       >
         <EmptyState
           title="Sign in to open Host Studio"
-          description="Use an Afterhours account or switch into the Demo House Host persona."
+          description="Use a dwn2night account or switch into the Demo House Host persona."
           action={
             <div className="flex flex-wrap gap-2">
               <Link href="/auth?next=/host">

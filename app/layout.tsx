@@ -43,8 +43,8 @@ const baseUrl =
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   title: {
-    default: 'afterhours — Mumbai Nightlife, Club Flyers, House Parties & QR Passes',
-    template: '%s · afterhours Mumbai',
+    default: 'dwn2night — Mumbai Nightlife, Club Flyers, House Parties & QR Passes',
+    template: '%s · dwn2night Mumbai',
   },
   description:
     'Bootleg Mumbai nightlife discovery & instant QR ticketing. Club nights, VIP tables, vetted Bandra & Worli house parties, and warehouse techno.',

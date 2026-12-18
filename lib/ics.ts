@@ -75,11 +75,11 @@ export function generateEventIcs(event: EventIcsInput): string {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Afterhours Mumbai//Events//EN',
+    'PRODID:-//dwn2night Mumbai//Events//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    `UID:${escapeIcsText(event.id)}@afterhours.in`,
+    `UID:${escapeIcsText(event.id)}@dwn2night.in`,
     `DTSTAMP:${toUtcIcsStamp(new Date())}`,
     `DTSTART:${toUtcIcsStamp(startDate)}`,
     `DTEND:${toUtcIcsStamp(endDate)}`,

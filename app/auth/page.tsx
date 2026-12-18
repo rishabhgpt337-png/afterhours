@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default async function AuthPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; auth?: string }>
+  searchParams: Promise<{ next?: string; auth?: string; reason?: string }>
 }) {
   const params = await searchParams
   const currentUser = await getSessionUser().catch(() => null)
@@ -26,6 +26,7 @@ export default async function AuthPage({
       currentUser={currentUser}
       nextPath={params.next ?? null}
       authFailed={params.auth === 'failed'}
+      authReason={params.reason ?? null}
     />
   )
 }

@@ -41,6 +41,7 @@ export function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-lenis-prevent=""
         className={cn(
           /* Mobile: bottom sheet! Desktop sm+: crisp risograph dialog */
           'fixed z-50 grid max-h-[88dvh] gap-4 overflow-y-auto border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-5 text-[var(--fg)] outline-none',

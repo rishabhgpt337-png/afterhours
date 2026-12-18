@@ -28,7 +28,7 @@ function getInitials(name?: string | null): string {
 }
 
 function getHueFromName(name?: string | null): number {
-  const input = name || 'afterhours'
+  const input = name || 'dwn2night'
   let hash = 0
   for (let i = 0; i < input.length; i += 1) {
     hash = (hash * 31 + input.charCodeAt(i)) % 360

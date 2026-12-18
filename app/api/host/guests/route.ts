@@ -129,7 +129,7 @@ export async function GET(req: Request) {
       status: 200,
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="afterhours-guests-${safeSlug}.csv"`,
+        'Content-Disposition': `attachment; filename="dwn2night-guests-${safeSlug}.csv"`,
         'Cache-Control': 'private, no-store',
       },
     })
