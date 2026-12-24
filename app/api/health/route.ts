@@ -16,9 +16,7 @@ export async function GET() {
       events: events?.count ?? 0,
       clubs: clubs?.count ?? 0,
     })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Database connection failed'
-    console.error('GET /api/health error:', error)
-    return NextResponse.json({ ok: false, demo: demo || isDemoRuntime, error: message }, { status: 500 })
+  } catch {
+    return NextResponse.json({ ok: false, demo, error: 'Database unavailable' }, { status: 503 })
   }
 }

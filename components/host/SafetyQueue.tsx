@@ -1,0 +1,79 @@
+'use client'
+import {useState} from 'react'
+import {useRouter} from 'next/navigation'
+import type {reviewQueue} from '@/lib/host-safety'
+
+const field='w-full rounded-lg border border-white/20 bg-black p-3 text-sm'
+const button='rounded-full bg-[#ff0088] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40'
+const checks={identity:'Identity checked',business:'Business verified',kyc:'Provider KYC cleared',legalAccount:'Legal payout account ownership verified',venue:'Venue booking and permission verified',policy:'Dates, contact and refund terms verified'}
+export function SafetyQueue({events,cases,admin,demo}:Awaited<ReturnType<typeof reviewQueue>>){
+  const router=useRouter()
+  const [busy,setBusy]=useState(false)
+  const [notice,setNotice]=useState({id:'',text:''})
+  async function send(eventId:string,action:string,details:Record<string,unknown>={}){
+    if(busy)return
+    setBusy(true)
+    try{
+      const res=await fetch('/api/host/safety',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({eventId,action,...details})})
+      const data=await res.json()
+      if(!res.ok)throw new Error(data.error||'Review failed.')
+      setNotice({id:eventId,text:'Review updated.'})
+      router.refresh()
+    }catch(err){setNotice({id:eventId,text:err instanceof Error?err.message:'Try again.'})}
+    finally{setBusy(false)}
+  }
+  return <div className="space-y-4">
+    {!events.length&&<p>No paid events to review.</p>}
+    {events.map(e=><article key={e.id} className="space-y-3 rounded-2xl border border-white/10 bg-[#15151b] p-5">
+      <h2 className="text-xl font-semibold">{e.title}</h2>
+      <p className="text-sm text-[#ff70b9]">{e.status} · {e.review||'Awaiting submission'} · Host {e.risk_status||'unverified'}{e.disputed?' · Hold under review':''}</p>
+      <p className="text-sm text-white/70">{e.venue_name} · {new Date(e.starts_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} – {e.ends_at?new Date(e.ends_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'End missing'} IST</p>
+      <p className="text-sm text-white/70">Buyer refunds {e.refund_policy_bps/100}% until {e.refund_deadline_hours}h before start · {e.confirmations} independent confirmations</p>
+      {e.review&&<p className="break-words text-sm text-white/70">Provider {e.provider_case} · Account {e.account_linked?'linked':'missing'} · Venue {e.venue_case} · {e.contact}</p>}
+      {!admin&&e.status==='draft'&&<form className="grid gap-3" onSubmit={ev=>{
+        ev.preventDefault()
+        void send(e.id,'submit',{...Object.fromEntries(new FormData(ev.currentTarget)),permits:true})
+      }}>
+        <input className={field} name="providerCase" required aria-label="Provider case" placeholder="Provider case e.g. KYC_1234"/>
+        <input className={field} name="venueCase" required aria-label="Venue case" placeholder="Venue permission case e.g. VENUE_1234"/>
+        <input className={field} type="email" name="contact" required aria-label="Organizer contact" placeholder="Private organizer contact email"/>
+        <label className="text-sm"><input required type="checkbox"/> I confirm venue permission, permits and the cancellation terms above.</label>
+        <button disabled={busy} className={button}>Submit for review</button>
+      </form>}
+      {admin&&<div className="space-y-4">
+        {e.review==='pending'&&<form className="grid gap-2" onSubmit={ev=>{
+          ev.preventDefault()
+          void send(e.id,'approve',Object.fromEntries(Object.keys(checks).map(key=>[key,true])))
+        }}>
+          {Object.entries(checks).map(([key,label])=><label className="text-sm" key={key}><input type="checkbox" required/> {label}</label>)}
+          <button className={button} disabled={busy||!demo||!e.account_linked}>Approve paid event</button>
+          <button type="button" disabled={busy} onClick={()=>void send(e.id,'reject')}>Reject submission</button>
+        </form>}
+        {e.status==='published'&&e.review==='approved'&&!e.disputed&&e.confirmations>=2&&<form className="grid gap-2" onSubmit={ev=>{
+          ev.preventDefault()
+          void send(e.id,'complete',Object.fromEntries(new FormData(ev.currentTarget)))
+        }}>
+          <input className={field} name="proof" required aria-label="Venue completion proof" placeholder="Verified venue completion case"/>
+          <button disabled={busy||!demo} className={button}>Verify completion</button>
+        </form>}
+        {cases.filter(c=>c.event_id===e.id).map(c=><form key={c.order_id} className="grid gap-2" onSubmit={ev=>{
+          ev.preventDefault()
+          void send(e.id,'dismiss',{orderId:c.order_id,...Object.fromEntries(new FormData(ev.currentTarget))})
+        }}>
+          <p className="text-sm">Disputed order {c.order_id} · {c.reason}</p>
+          <input className={field} name="proof" required aria-label="Investigation case" placeholder="Investigation reference to dismiss claim"/>
+          <button disabled={busy} className={button}>Dismiss after investigation</button>
+        </form>)}
+        {e.risk_status==='cleared'&&<button className="text-sm text-[#ff70b9]" disabled={busy} onClick={()=>{if(window.confirm('Block paid activity and settlements for this organizer?'))void send(e.id,'block')}}>Block organizer</button>}
+        {['published','completed'].includes(e.status)&&<form className="flex flex-wrap gap-3" onSubmit={ev=>{
+          ev.preventDefault()
+          if(window.confirm('Cancel event and reverse all demo orders?'))void send(e.id,'cancel',Object.fromEntries(new FormData(ev.currentTarget)))
+        }}>
+          <select name="reason" aria-label="Reason for cancellation" className="rounded-lg bg-black px-2 text-sm"><option value="cancelled">Cancellation</option><option value="no_show">No-show</option><option value="fraud">Confirmed fraud</option></select>
+          <button disabled={busy||!demo} className="text-sm text-[#ff70b9]">Cancel and refund</button>
+        </form>}
+      </div>}
+      {notice.id===e.id&&<p role="status" className="text-sm">{notice.text}</p>}
+    </article>)}
+  </div>
+}

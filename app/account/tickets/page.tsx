@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { getSessionUser } from '@/lib/auth'
-import { database } from '@/lib/db'
+import { database, demo } from '@/lib/db'
 import { getUnlockedPrivateAddress } from '@/lib/events'
 import { generateTicketQrDataUrl } from '@/lib/qr'
 import {
@@ -168,6 +168,7 @@ export default async function AccountTicketsPage({
 
   return (
     <TicketsWalletClient
+      demoMode={demo}
       initialTickets={tickets}
       initialRequests={requests}
       initialClaimToken={params.claim ?? ''}

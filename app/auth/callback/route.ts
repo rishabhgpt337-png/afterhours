@@ -1,72 +1,23 @@
-import { NextResponse } from 'next/server'
-import { createSupabaseServerClient, syncSupabaseUserProfile } from '@/lib/auth'
-import { database } from '@/lib/db'
-import { requestOrigin } from '@/lib/utils'
+import {NextResponse} from 'next/server'
+import {createSupabaseServerClient} from '@/lib/auth'
+import {appOrigin,safeNext} from '@/lib/login'
+import {verifiedEmail} from '@/lib/age'
+import {demo} from '@/lib/db'
 
-function safeNextPath(raw: string | null): string {
-  if (raw && raw.startsWith('/') && !raw.startsWith('//')) {
-    return raw
-  }
-  return '/account/tickets'
-}
-
-export async function GET(req: Request) {
-  const url = new URL(req.url)
-  const code = url.searchParams.get('code')
-  const tokenHash = url.searchParams.get('token_hash')
-  const oauthError = url.searchParams.get('error_description') || url.searchParams.get('error')
-  const type = url.searchParams.get('type') as
-    | 'email'
-    | 'magiclink'
-    | 'signup'
-    | 'recovery'
-    | 'invite'
-    | 'email_change'
-    | 'sms'
-    | 'phone_change'
-    | null
-  const nextPath = safeNextPath(url.searchParams.get('next'))
-
-  let failed = true
-  let failureReason = oauthError || ''
-
-  if (!oauthError) {
-    try {
-      const auth = await createSupabaseServerClient()
-      if (code) {
-        const { data, error } = await auth.auth.exchangeCodeForSession(code)
-        failed = Boolean(error)
-        if (error) failureReason = error.message
-        if (!error && data?.user) {
-          const db = await database()
-          await syncSupabaseUserProfile(db, data.user)
-        }
-      } else if (tokenHash && type && type !== 'sms' && type !== 'phone_change') {
-        const { data, error } = await auth.auth.verifyOtp({
-          token_hash: tokenHash,
-          type,
-        })
-        failed = Boolean(error)
-        if (error) failureReason = error.message
-        if (!error && data?.user) {
-          const db = await database()
-          await syncSupabaseUserProfile(db, data.user)
-        }
-      }
-    } catch (err) {
-      failed = true
-      failureReason = err instanceof Error ? err.message : 'Verification failed.'
+export async function GET(req:Request){
+  try{
+    const origin=appOrigin(req)
+    const params=new URL(req.url).searchParams
+    const next=safeNext(params.get('next'))
+    const url=new URL('/auth',origin)
+    url.searchParams.set('next',next)
+    const code=params.get('code')
+    if(!demo&&code&&!params.has('error')){
+      const client=await createSupabaseServerClient()
+      const {data,error}=await client.auth.exchangeCodeForSession(code)
+      if(!error&&data.user&&verifiedEmail(data.user))return NextResponse.redirect(url)
     }
-  }
-
-  const origin = requestOrigin(req)
-  if (failed) {
-    const errUrl = new URL('/auth', origin)
-    errUrl.searchParams.set('auth', 'failed')
-    if (failureReason) errUrl.searchParams.set('reason', failureReason.slice(0, 180))
-    if (nextPath !== '/account/tickets') errUrl.searchParams.set('next', nextPath)
-    return NextResponse.redirect(errUrl)
-  }
-
-  return NextResponse.redirect(new URL(nextPath, origin))
+    url.searchParams.set('auth','failed')
+    return NextResponse.redirect(url)
+  }catch{return new Response('Sign-in failed. Return to the original sign-in page.',{status:400})}
 }

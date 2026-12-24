@@ -53,6 +53,13 @@ export interface BookingLedgerItem {
   id: string
   order_type: OrderType
   status: OrderStatus
+  can_resume: boolean
+  can_confirm: boolean
+  attendance_confirmed: boolean
+  case_status: string | null
+  payment_id: string | null
+  refund_id: string | null
+  refund_amount: number | null
   quantity: number
   total_paise: number
   discount_paise: number
@@ -71,6 +78,45 @@ export interface BookingLedgerItem {
   tier_name: string | null
   vip_table_id: string | null
   vip_table_name: string | null
+}
+
+function BookingSafety({ order }: { order: BookingLedgerItem }) {
+  const { toast } = useToast()
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
+  const [reason, setReason] = useState('')
+  async function submit(action: 'confirm' | 'dispute') {
+    setBusy(true)
+    try {
+      const res = await fetch('/api/host/safety', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, orderId: order.id, ...(action === 'dispute' ? { reason } : {}) }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Try again later.')
+      toast({ title: action === 'confirm' ? 'Attendance confirmed' : 'Issue reported for review', variant: 'success' })
+      setReason('')
+      router.refresh()
+    } catch (error) {
+      toast({ title: 'Could not update booking', description: error instanceof Error ? error.message : 'Try again.', variant: 'destructive' })
+    } finally { setBusy(false) }
+  }
+  return <div className="grid gap-2 text-sm">
+    {order.attendance_confirmed ? <p>Attendance confirmed</p> : order.can_confirm && !order.case_status ?
+      <Button variant="ghost" disabled={busy} onClick={() => submit('confirm')}>I attended this event</Button> : null}
+    {order.case_status ? <p>Issue status · {order.case_status}</p> :
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label="Report a booking issue" disabled={busy} value={reason}
+          onChange={event => setReason(event.target.value)} className="min-h-11 max-w-full rounded-xl bg-[var(--bg)] px-3">
+          <option value="">Report an issue</option>
+          <option value="no_show">Event did not happen</option>
+          <option value="fraud">Suspected fraud</option>
+          <option value="cancelled">Event cancelled</option>
+          <option value="other">Other issue</option>
+        </select>
+        {reason && <Button variant="destructive" disabled={busy} onClick={() => submit('dispute')}>Submit report</Button>}
+      </div>}
+  </div>
 }
 
 const profileSchema = z.object({
@@ -272,13 +318,14 @@ export function ProfileBookingsClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/auth"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-sm)] border border-[var(--border-bright)] px-3.5 text-sm font-medium text-[var(--fg)] transition-colors hover:bg-[var(--bg-raised)]"
-            >
-              <Sparkles aria-hidden="true" className="size-4 text-[var(--accent-glow)]" />
-              <span>{demoMode ? 'Switch Persona' : 'Account Auth'}</span>
-            </Link>
+            {demoMode && <select className="min-h-11 rounded-lg bg-[var(--bg-raised)] px-3 text-sm" aria-label="Switch demo role" value={initialProfile.role} onChange={async e=>{
+              const result=await fetch('/api/account',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'switch-demo-role',role:e.target.value})})
+              if(result.ok)window.location.assign('/')
+            }}>
+              <option value="attendee">Attendee</option><option value="host">Host</option>
+              <option value="club_owner">Club owner</option><option value="promoter">Promoter</option>
+              <option value="staff">Door staff</option><option value="admin">Admin</option>
+            </select>}
             <Button variant="ghost" onClick={handleSignOut} loading={signingOut}>
               <LogOut aria-hidden="true" className="size-4" />
               <span>{demoMode ? 'Reset Demo' : 'Sign Out'}</span>
@@ -367,10 +414,7 @@ export function ProfileBookingsClient({
             <div className="grid gap-3 md:grid-cols-2">
               {bookings.map((order) => {
                 const meta = orderStatusMeta(order.status)
-                const canPay =
-                  order.status === 'approved' ||
-                  order.status === 'pending' ||
-                  order.status === 'creating'
+                const canPay = order.status === 'approved' || order.can_resume
                 const checkoutQuery = new URLSearchParams({ orderId: order.id })
                 if (order.tier_id) {
                   checkoutQuery.set('tier', order.tier_id)
@@ -424,6 +468,9 @@ export function ProfileBookingsClient({
                       </span>
                     </div>
 
+                    {order.payment_id && <p className="break-all text-xs text-[var(--fg-muted)]">Demo receipt · {order.payment_id}</p>}
+                    {order.refund_id && <p className="break-all text-xs">Demo refund · {moneyAlways(order.refund_amount ?? 0)} · {order.refund_id}</p>}
+                    {order.status === 'confirmed' && order.event_id && order.total_paise > 0 && <BookingSafety order={order} />}
                     <div className="flex items-center justify-between border-t border-[var(--line)] pt-2.5">
                       <span className="num text-[11px] text-[var(--fg-subtle)]">{order.id}</span>
                       {order.status === 'confirmed' && order.order_type !== 'subscription' ? (
@@ -439,7 +486,7 @@ export function ProfileBookingsClient({
                           href={`/events/${order.event_slug}/checkout?${checkoutQuery.toString()}`}
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-3 text-xs font-extrabold text-[var(--ink)] uppercase"
                         >
-                          <span>Pay Now</span>
+                          <span>{order.can_resume ? 'Resume payment' : 'Pay Now'}</span>
                           <ArrowRight aria-hidden="true" className="size-3.5" />
                         </Link>
                       ) : order.event_slug ? (
@@ -500,12 +547,6 @@ export function ProfileBookingsClient({
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Input
-                    label="Phone"
-                    placeholder="+919820110001"
-                    error={form.formState.errors.phone?.message}
-                    {...form.register('phone')}
-                  />
                   <Input
                     label="City"
                     placeholder="Mumbai"

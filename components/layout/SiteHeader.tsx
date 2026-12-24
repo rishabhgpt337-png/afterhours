@@ -7,6 +7,7 @@ import {
   Bell,
   ChevronDown,
   Compass,
+  Clapperboard,
   MapPin,
   PlusCircle,
   Search,
@@ -71,14 +72,16 @@ export interface SiteHeaderProps {
 }
 
 const DESKTOP_NAV = [
-  { href: '/events', label: 'Discover' },
+  { href: '/', label: 'Reels' },
+  { href: '/events', label: 'Explore' },
   { href: '/clubs', label: 'Clubs' },
   { href: '/host', label: 'Host' },
   { href: '/promoter', label: 'Promoters' },
 ] as const
 
 export const MOBILE_TABS = [
-  { href: '/events', label: 'Discover', Icon: Compass },
+  { href: '/', label: 'Reels', Icon: Clapperboard },
+  { href: '/events', label: 'Explore', Icon: Compass },
   { href: '/account/tickets', label: 'Tickets', Icon: Ticket },
   { href: '/host', label: 'Host', Icon: PlusCircle },
   { href: '/account/bookings', label: 'Profile', Icon: UserRound },
@@ -88,19 +91,20 @@ export function MobileBottomTabBar({ pathname }: { pathname: string }) {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t-2 border-[var(--border-bright)] bg-[#0A0A0B]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border-bright)] bg-[#0A0A0B]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {MOBILE_TABS.map(({ href, label, Icon }) => {
+        const isReels = href === '/' && (pathname === '/' || pathname.startsWith('/reels'))
         const isDiscover =
           href === '/events' &&
-          (pathname === '/' ||
+          (pathname === '/discover' ||
             pathname === '/events' ||
             pathname.startsWith('/event') ||
             pathname.startsWith('/clubs'))
         const isHost =
           href === '/host' &&
           (pathname.startsWith('/host') ||
-            pathname.startsWith('/club') ||
+            (pathname === '/club' || pathname.startsWith('/club/')) ||
             pathname.startsWith('/promoter') ||
             pathname.startsWith('/admin') ||
             pathname.startsWith('/create'))
@@ -114,7 +118,7 @@ export function MobileBottomTabBar({ pathname }: { pathname: string }) {
             pathname.startsWith('/account/following') ||
             pathname === '/profile' ||
             pathname.startsWith('/auth'))
-        const active = isDiscover || isHost || isTickets || isProfile
+        const active = isReels || isDiscover || isHost || isTickets || isProfile
 
         return (
           <Link
@@ -123,7 +127,7 @@ export function MobileBottomTabBar({ pathname }: { pathname: string }) {
             onClick={() => triggerHaptic('tap')}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'relative flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 text-[11px] font-bold tracking-wide uppercase transition-colors',
+              'relative flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold tracking-normal transition-colors',
               active ? 'text-[var(--orange)]' : 'text-[var(--fg-muted)]'
             )}
           >
@@ -271,7 +275,8 @@ export function SiteHeader({
     } catch {
       // Cookie fallback already recorded
     }
-    router.refresh()
+    // Remount user-specific client state when switching demo identities.
+    window.location.reload()
   }
 
   async function markAllRead() {
@@ -299,8 +304,9 @@ export function SiteHeader({
               {DESKTOP_NAV.map((item) => {
                 const active =
                   pathname === item.href ||
-                  (item.href === '/events' && (pathname === '/' || pathname.startsWith('/event'))) ||
-                  (item.href !== '/events' && pathname.startsWith(item.href))
+                  (item.href === '/events' && (pathname === '/discover' || pathname.startsWith('/event'))) ||
+                  (item.href === '/' && pathname.startsWith('/reels')) ||
+                  (item.href !== '/events' && item.href !== '/' && pathname.startsWith(item.href))
                 return (
                   <Link
                     key={item.href}
@@ -437,7 +443,7 @@ export function SiteHeader({
                 aria-label={`Account for ${effectiveUser.name}`}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] pr-1.5 pl-1 transition-colors hover:border-[var(--orange)] xl:pr-3"
               >
-                <Avatar src={effectiveUser.avatar} name={effectiveUser.name} size="sm" />
+                <Avatar src={demoMode ? null : effectiveUser.avatar} name={effectiveUser.name} size="sm" />
                 <span className="hidden max-w-28 truncate text-sm font-semibold text-[var(--fg)] xl:inline">
                   {effectiveUser.name}
                 </span>

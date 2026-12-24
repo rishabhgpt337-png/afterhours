@@ -3,37 +3,37 @@
 :root {
   color-scheme: dark;
 
-  /* Locked Bootleg Club Flyer / After-Dark Risograph Palette */
-  --bg: #0A0A0B;
-  --bg-elevated: #131316;
-  --bg-raised: #1B1B1F;
-  --paper: #F3EDE1;      /* flyer cards on dark */
-  --paper-alt: #EAE1D0;
+  /* d2n brand: dark editorial nightlife, vivid hot pink */
+  --bg: #08080A;
+  --bg-elevated: #15151B;
+  --bg-raised: #202026;
+  --paper: #F7F5F6;      /* flyer cards on dark */
+  --paper-alt: #EBE7EB;
   --ink: #0A0A0B;
-  --fg: #F7F5F0;
-  --fg-muted: #A9A39A;
-  --fg-subtle: #78726B;
+  --fg: #F7F5F6;
+  --fg-muted: #B5B2BA;
+  --fg-subtle: #94909B;
 
-  --orange: #FF5B1F;     /* primary signal / CTA */
-  --pink: #FF2E93;
-  --acid: #E9FF3D;
+  --orange: #FF0088;     /* primary signal / CTA */
+  --pink: #FF0088;
+  --acid: #F7F5F6;
   --violet: #B84CFF;     /* sparing */
 
   --line: rgba(255, 255, 255, .14);
   --paper-line: rgba(10, 10, 11, .2);
 
-  --radius-card: 6px;
+  --radius-card: 14px;
   --radius-pill: 999px;
-  --shadow-flyer: 8px 8px 0 rgba(0, 0, 0, .55);  /* hard offset, no blur */
-  --shadow-ink: 4px 4px 0 #0A0A0B;
-  --shadow-orange: 4px 4px 0 #FF5B1F;
-  --glow-orange: 0 0 28px rgba(255, 91, 31, .35);
+  --shadow-flyer: 0 8px 24px rgba(0,0,0,.20);  /* hard offset, no blur */
+  --shadow-ink: none;
+  --shadow-orange: none;
+  --glow-orange: 0 0 24px rgba(255, 0, 136, .16);
 
   /* Semantic aliases for shared primitives */
   --accent: var(--orange);
-  --accent-glow: #FF7847;
-  --accent-dim: #D4420B;
-  --accent-soft: rgba(255, 91, 31, .16);
+  --accent-glow: #FF5CAB;
+  --accent-dim: #B80062;
+  --accent-soft: rgba(255, 0, 136, .12);
   --border: var(--line);
   --border-bright: rgba(255, 255, 255, .28);
   --success: #28E070;
@@ -537,3 +537,22 @@
     animation: none !important;
   }
 }
+
+/* Brand refresh: let real event footage carry the energy; keep controls quiet. */
+:root {
+  --font-display: "DM Sans Variable", system-ui, sans-serif;
+  --font-glitch: "DM Sans Variable", system-ui, sans-serif;
+  --font-sans: "DM Sans Variable", system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+}
+.font-poster, .font-glitch-mark { text-transform: none; font-weight: 750; line-height: 1.08; letter-spacing: -0.035em; }
+.ah-grain, .tape-strip { display: none; }
+.flyer-card { border: 1px solid var(--line); box-shadow: none; }
+.flyer-tilt-a, .flyer-tilt-b, .flyer-tilt-a:active, .flyer-tilt-b:active { transform: none; box-shadow: none; }
+@media (hover: hover) {
+  .flyer-tilt-a:hover, .flyer-tilt-b:hover { transform: translateY(-2px); box-shadow: none; }
+}
+.sticker-badge { border-radius: 999px; border: 0; box-shadow: none; font-family: var(--font-sans); letter-spacing: 0; text-transform: none; transform: none !important; }
+.torn-top-edge { clip-path: none; }
+.marquee-track { animation: none; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }

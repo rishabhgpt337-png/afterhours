@@ -1,3 +1,4 @@
+import { assertPublishable, cancelSafely, managePayout } from '@/lib/host-safety'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AuthError, requireRole } from '@/lib/auth'
@@ -311,6 +312,7 @@ export async function POST(req: Request) {
           if (!evt) throw new AppError('Event not found.', 404)
 
           if (payload.operation === 'publish') {
+            await assertPublishable(tx,evt.id)
             await tx.query(`UPDATE events SET status = 'published' WHERE id = $1`, [evt.id])
           } else if (payload.operation === 'feature') {
             await tx.query(
@@ -320,9 +322,10 @@ export async function POST(req: Request) {
           } else if (payload.operation === 'unfeature') {
             await tx.query(`UPDATE events SET featured_until = NULL WHERE id = $1`, [evt.id])
           } else if (payload.operation === 'remove') {
+            await cancelSafely(tx, evt.id, admin.id, 'removed')
             await tx.query(`UPDATE events SET status = 'removed' WHERE id = $1`, [evt.id])
           } else if (payload.operation === 'cancel') {
-            await tx.query(`UPDATE events SET status = 'cancelled' WHERE id = $1`, [evt.id])
+            await cancelSafely(tx, evt.id, admin.id, 'cancelled')
           } else if (payload.operation === 'update_commission') {
             await tx.query(`UPDATE events SET commission_override_bps = $1 WHERE id = $2`, [
               payload.commissionOverrideBps ?? null,
@@ -338,40 +341,8 @@ export async function POST(req: Request) {
         }
 
         case 'payout-action': {
-          const payout = await one<{
-            id: string
-            recipient_id: string
-            amount_paise: number
-            status: string
-            transfer_id: string | null
-          }>(tx, 'SELECT id, recipient_id, amount_paise, status, transfer_id FROM payouts WHERE id = $1', payload.payoutId)
-          if (!payout) throw new AppError('Payout record not found.', 404)
-
-          if (payload.operation === 'approve') {
-            const transferId = payout.transfer_id || `trf_admin_${randomUUID().slice(0, 10)}`
-            await tx.query(
-              `UPDATE payouts SET status = 'processed', transfer_id = $1 WHERE id = $2`,
-              [transferId, payout.id]
-            )
-            await tx.query(
-              `INSERT INTO notifications (id, user_id, title, body, kind, link)
-               VALUES ($1, $2, 'Payout released', $3, 'payout', '/club/payouts')`,
-              [
-                `notif-${randomUUID().slice(0, 12)}`,
-                payout.recipient_id,
-                `Transfer ${transferId} for ₹${(payout.amount_paise / 100).toFixed(0)} has been processed.`,
-              ]
-            )
-          } else if (payload.operation === 'fail') {
-            await tx.query(`UPDATE payouts SET status = 'failed' WHERE id = $1`, [payout.id])
-          } else if (payload.operation === 'hold') {
-            await tx.query(`UPDATE payouts SET status = 'on_hold' WHERE id = $1`, [payout.id])
-          }
-
-          await audit(tx, admin.id, `payout.${payload.operation}`, payout.id, 'payout', {
-            amount_paise: payout.amount_paise,
-          })
-          return { payoutId: payout.id, operation: payload.operation }
+          await managePayout(tx, admin.id, payload.payoutId, payload.operation)
+          return { payoutId: payload.payoutId, operation: payload.operation }
         }
 
         case 'report-action': {
@@ -386,6 +357,7 @@ export async function POST(req: Request) {
             if (!report.event_id) {
               throw new AppError('This report is not linked to an event.', 400)
             }
+            await cancelSafely(tx, report.event_id, admin.id, 'removed')
             await tx.query(`UPDATE events SET status = 'removed' WHERE id = $1`, [report.event_id])
             await tx.query(
               `UPDATE reports SET status = 'resolved', resolved_by = $1 WHERE id = $2`,

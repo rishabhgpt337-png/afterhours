@@ -40,11 +40,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/toast'
-import { getPhotoFallback, StickerBadge, TapeStrip } from '@/components/shared/FlyerPrimitives'
-
-interface RazorpayConstructor {
-  new (options: Record<string, unknown>): { open: () => void }
-}
+import { getPhotoFallback, StickerBadge } from '@/components/shared/FlyerPrimitives'
 
 const attendeeFormSchema = z.object({
   attendeeName: z.string().trim().min(2, 'Enter your full name for the door list.').max(100),
@@ -80,36 +76,6 @@ const PAYMENT_METHODS = [
   { id: 'card', label: 'Card', Icon: CreditCard },
   { id: 'netbanking', label: 'Netbanking', Icon: Building2 },
 ] as const
-
-const CONFETTI_PIECES = [
-  { left: '8%', color: '#FF5B1F', delay: '0ms', rotate: '-14deg' },
-  { left: '18%', color: '#E9FF3D', delay: '60ms', rotate: '18deg' },
-  { left: '29%', color: '#FF2E93', delay: '120ms', rotate: '-22deg' },
-  { left: '41%', color: '#E9FF3D', delay: '40ms', rotate: '10deg' },
-  { left: '53%', color: '#FF5B1F', delay: '100ms', rotate: '26deg' },
-  { left: '66%', color: '#F3EDE1', delay: '20ms', rotate: '-18deg' },
-  { left: '78%', color: '#FF2E93', delay: '90ms', rotate: '12deg' },
-  { left: '89%', color: '#E9FF3D', delay: '140ms', rotate: '-8deg' },
-] as const
-
-function getWindowRazorpay(): RazorpayConstructor | undefined {
-  if (typeof window === 'undefined') return undefined
-  return (window as unknown as { Razorpay?: RazorpayConstructor }).Razorpay
-}
-
-function loadRazorpayScript(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (getWindowRazorpay()) {
-      resolve(true)
-      return
-    }
-    const script = document.createElement('script')
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js'
-    script.onload = () => resolve(true)
-    script.onerror = () => resolve(false)
-    document.body.appendChild(script)
-  })
-}
 
 export function CheckoutClient({
   event,
@@ -175,13 +141,12 @@ export function CheckoutClient({
   const {
     register,
     handleSubmit,
-    getValues,
     formState: { errors },
   } = useForm<AttendeeFormValues>({
     resolver: zodResolver(attendeeFormSchema),
     defaultValues: {
       attendeeName: viewer?.display_name || '',
-      attendeeEmail: viewer?.username ? `${viewer.username}@dwn2night.in` : '',
+      attendeeEmail: '',
       attendeePhone: viewer?.phone || '',
       ageAccepted: false,
     },
@@ -340,43 +305,6 @@ export function CheckoutClient({
     setConfirmedOrder(order)
   }
 
-  async function launchRazorpay(rzp: { key: string; orderId: string; amount: number }, order: Order) {
-    const loaded = await loadRazorpayScript()
-    const RazorpayCtor = getWindowRazorpay()
-    if (!loaded || !RazorpayCtor) {
-      toast({
-        title: 'Razorpay Checkout could not load',
-        description: 'Check your network or script blockers.',
-        variant: 'destructive',
-      })
-      return
-    }
-    const vals = getValues()
-    const instance = new RazorpayCtor({
-      key: rzp.key,
-      amount: rzp.amount,
-      currency: 'INR',
-      name: 'dwn2night Mumbai',
-      description: event.title,
-      order_id: rzp.orderId,
-      method: {
-        upi: payMethod === 'upi',
-        card: payMethod === 'card',
-        netbanking: payMethod === 'netbanking',
-      },
-      prefill: {
-        name: vals.attendeeName,
-        email: vals.attendeeEmail,
-        contact: vals.attendeePhone,
-      },
-      theme: { color: '#FF5B1F' },
-      handler: () => {
-        celebrateConfirmedOrder(order)
-      },
-    })
-    instance.open()
-  }
-
   async function onSubmit(values: AttendeeFormValues) {
     triggerHaptic('tap')
     setSubmitting(true)
@@ -408,7 +336,7 @@ export function CheckoutClient({
       const res = await fetch('/api/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, source: new URL(checkoutPath, window.location.origin).searchParams.get('source') }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Could not create order')
@@ -425,7 +353,7 @@ export function CheckoutClient({
         setRequestedOrder(createdOrder)
         toast({
           title: 'Guestlist request sent',
-          description: 'We will ping you once the host approves.',
+          description: 'Check your bookings for approval.',
           variant: 'success',
         })
         return
@@ -434,9 +362,6 @@ export function CheckoutClient({
       setPendingOrder(createdOrder)
       setDemoCheckoutReady(Boolean(data.demoCheckout))
 
-      if (data.razorpay) {
-        await launchRazorpay(data.razorpay, createdOrder)
-      }
     } catch (error) {
       triggerHaptic('error')
       toast({
@@ -449,7 +374,7 @@ export function CheckoutClient({
     }
   }
 
-  async function handleDemoCapture() {
+  async function resumePendingPayment() {
     if (!pendingOrder) return
     triggerHaptic('tap')
     setCapturing(true)
@@ -463,8 +388,10 @@ export function CheckoutClient({
         }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Demo payment capture failed')
-      celebrateConfirmedOrder(pendingOrder)
+      if (!res.ok || data.order?.status !== 'confirmed' || data.order.id !== pendingOrder.id) {
+        throw new Error(data.error || 'Demo payment capture failed')
+      }
+      celebrateConfirmedOrder(data.order as Order)
     } catch (error) {
       triggerHaptic('error')
       toast({
@@ -481,12 +408,11 @@ export function CheckoutClient({
     return (
       <main className="mx-auto max-w-xl px-4 py-12">
         <div className="flyer-card relative space-y-5 p-6 text-center">
-          <TapeStrip className="absolute -top-2.5 left-1/2 -translate-x-1/2" />
           <div className="mx-auto flex size-12 items-center justify-center rounded-full border-2 border-[var(--ink)] bg-[var(--acid)] text-[var(--ink)]">
             <Lock aria-hidden="true" className="size-6" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="font-poster text-3xl text-[var(--ink)]">SIGN IN TO LOCK PASS</h1>
+            <h1 className="font-poster text-3xl text-[var(--ink)]">Sign in to book</h1>
             <p className="text-sm font-medium text-[var(--ink)]/75">
               Signed QR passes and private Mumbai addresses are tied to your account.
             </p>
@@ -514,32 +440,14 @@ export function CheckoutClient({
     )
   }
 
-  /* Success -> Confetti + Perforated Ticket + QR Scan-Line + Haptic */
   if (confirmedOrder) {
     return (
       <main className="relative mx-auto max-w-xl overflow-hidden px-4 py-8">
-        {/* Risograph confetti burst (hidden in reduced-motion) */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-44 overflow-hidden">
-          {CONFETTI_PIECES.map((c, idx) => (
-            <span
-              key={idx}
-              style={{
-                left: c.left,
-                backgroundColor: c.color,
-                animationDelay: c.delay,
-                transform: `rotate(${c.rotate})`,
-              }}
-              className="absolute top-2 h-3.5 w-2 animate-bounce rounded-[1px] border border-black"
-            />
-          ))}
-        </div>
-
         <div className="flyer-card relative overflow-hidden p-5">
-          <TapeStrip className="absolute -top-2.5 left-1/2 -translate-x-1/2" />
           <div className="space-y-2 text-center">
-            <StickerBadge tone="acid" tilt="-1.5deg">
+            <StickerBadge tone="acid" tilt="0deg">
               <Sparkles aria-hidden="true" className="size-3.5" />
-              PASS ISSUED // IST
+              Pass issued
             </StickerBadge>
             <h1 className="font-poster text-4xl text-[var(--ink)]">YOU&apos;RE IN.</h1>
             <p className="text-sm font-semibold text-[var(--ink)]/75">
@@ -575,7 +483,7 @@ export function CheckoutClient({
               href="/events"
               className="inline-flex min-h-[46px] items-center justify-center rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-transparent px-5 text-sm font-bold text-[var(--ink)] uppercase"
             >
-              Back to Mumbai Flyers
+              Back to Mumbai Events
             </Link>
           </div>
         </div>
@@ -587,8 +495,7 @@ export function CheckoutClient({
     return (
       <main className="mx-auto max-w-xl px-4 py-10">
         <div className="flyer-card relative space-y-5 p-6">
-          <TapeStrip className="absolute -top-2.5 left-1/2 -translate-x-1/2" />
-          <StickerBadge tone="orange" tilt="-1deg">
+          <StickerBadge tone="orange" tilt="0deg">
             GUESTLIST REQUESTED
           </StickerBadge>
           <h1 className="font-poster text-3xl text-[var(--ink)]">
@@ -609,7 +516,7 @@ export function CheckoutClient({
               href={`/events/${event.slug}`}
               className="inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-card)] border-2 border-[var(--ink)] px-5 text-sm font-bold text-[var(--ink)] uppercase"
             >
-              Back to Flyer
+              Back to event
             </Link>
           </div>
         </div>
@@ -638,8 +545,8 @@ export function CheckoutClient({
         {/* Left: Mobile-first Checkout Sheet Flow */}
         <div className="space-y-5">
           <div>
-            <StickerBadge tone="acid" tilt="-1deg" className="mb-2">
-              {demoMode ? 'DEMO CHECKOUT' : 'SECURE RAZORPAY'}
+            <StickerBadge tone="acid" tilt="0deg" className="mb-2">
+              {demoMode ? 'DEMO CHECKOUT' : 'CHECKOUT'}
             </StickerBadge>
             <h1 className="font-poster text-4xl text-[var(--fg)]">
               {isVipMode ? 'RESERVE VIP TABLE' : 'CHECKOUT PASS'}
@@ -652,7 +559,6 @@ export function CheckoutClient({
 
           {pendingOrder ? (
             <div className="flyer-card relative space-y-5 p-5">
-              <TapeStrip className="absolute -top-2.5 left-1/2 -translate-x-1/2" />
               <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-dashed border-[var(--paper-line)] pb-4">
                 <div>
                   <StickerBadge tone="orange" tilt="0deg">
@@ -711,15 +617,15 @@ export function CheckoutClient({
               ) : demoCheckoutReady ? (
                 <div className="space-y-3">
                   <div className="rounded-[4px] border border-[var(--ink)]/30 bg-white/60 p-3 text-xs font-medium text-[var(--ink)]/80">
-                    Demo Mode active — no real ₹ charge. Tapping below simulates HMAC-verified{' '}
-                    <strong>{payMethod.toUpperCase()}</strong> capture &amp; issues QR passes.
+                    Demo mode. No money will be charged. Simulate{' '}
+                    <strong>{payMethod.toUpperCase()}</strong> payment to issue demo QR passes.
                   </div>
                   <Button
                     variant="primary"
                     size="lg"
                     fullWidth
                     loading={capturing}
-                    onClick={handleDemoCapture}
+                    onClick={resumePendingPayment}
                   >
                     <CheckCircle2 aria-hidden="true" className="size-5" />
                     <span>
@@ -728,24 +634,7 @@ export function CheckoutClient({
                   </Button>
                 </div>
               ) : (
-                <Button
-                  variant="primary"
-                  size="lg"
-                  fullWidth
-                  onClick={() =>
-                    pendingOrder.gateway_order_id &&
-                    launchRazorpay(
-                      {
-                        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '',
-                        orderId: pendingOrder.gateway_order_id,
-                        amount: pendingOrder.total_paise,
-                      },
-                      pendingOrder
-                    )
-                  }
-                >
-                  Pay via {payMethod.toUpperCase()} · {moneyAlways(pendingOrder.total_paise)}
-                </Button>
+                <p>Paid checkout is unavailable.</p>
               )}
             </div>
           ) : (
@@ -852,7 +741,7 @@ export function CheckoutClient({
               </div>
 
               <Input
-                label="Email for QR pass"
+                label="Contact email (optional)"
                 type="email"
                 placeholder="you@example.com"
                 error={errors.attendeeEmail?.message}
@@ -929,10 +818,10 @@ export function CheckoutClient({
                 {...register('ageAccepted')}
               />
 
-              <Button type="submit" variant="primary" size="lg" fullWidth loading={submitting}>
+              <Button type="submit" variant="primary" size="lg" fullWidth loading={submitting} disabled={!demoMode && liveBreakdown.totalPaise > 0}>
                 <Ticket aria-hidden="true" className="size-5" />
                 <span>
-                  {event.approval_required && existingOrder?.status !== 'approved'
+                  {!demoMode && liveBreakdown.totalPaise > 0 ? 'Paid checkout unavailable' : event.approval_required && existingOrder?.status !== 'approved'
                     ? 'Submit Guestlist Request'
                     : liveBreakdown.totalPaise === 0
                       ? 'Confirm Free RSVP'
@@ -946,7 +835,6 @@ export function CheckoutClient({
         {/* Right: Perforated Paper Receipt Stub */}
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="flyer-card relative space-y-4 p-5">
-            <TapeStrip className="absolute -top-2.5 left-1/2 -translate-x-1/2" />
 
             <div className="flex gap-3 border-b-2 border-dashed border-[var(--paper-line)] pb-4">
               <div className="relative size-16 shrink-0 overflow-hidden rounded-[4px] border-2 border-[var(--ink)] bg-[var(--ink)]">

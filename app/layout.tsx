@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Anek_Latin, Anton, JetBrains_Mono, Rubik_Glitch } from 'next/font/google'
+import '@fontsource-variable/dm-sans'
 import { AppProviders } from '@/components/providers'
 import { AppChrome } from '@/components/layout/AppChrome'
 import type { HeaderNotification, HeaderUser } from '@/components/layout/SiteHeader'
@@ -8,34 +8,6 @@ import { database, demo as isDemoMode } from '@/lib/db'
 import type { NotificationItem } from '@/lib/types'
 import './globals.css'
 
-const anton = Anton({
-  subsets: ['latin'],
-  weight: '400',
-  variable: '--font-display',
-  display: 'swap',
-})
-
-const rubikGlitch = Rubik_Glitch({
-  subsets: ['latin'],
-  weight: '400',
-  variable: '--font-glitch',
-  display: 'swap',
-})
-
-const anekLatin = Anek_Latin({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-sans',
-  display: 'swap',
-})
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-mono',
-  display: 'swap',
-})
-
 const baseUrl =
   process.env.APP_URL ||
   (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3100')
@@ -43,11 +15,11 @@ const baseUrl =
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   title: {
-    default: 'dwn2night — Mumbai Nightlife, Club Flyers, House Parties & QR Passes',
+    default: 'dwn2night — Mumbai nightlife, events & tickets',
     template: '%s · dwn2night Mumbai',
   },
   description:
-    'Bootleg Mumbai nightlife discovery & instant QR ticketing. Club nights, VIP tables, vetted Bandra & Worli house parties, and warehouse techno.',
+    'Discover Mumbai events through real attendee videos, find your next night out, and book your passes.',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: '/icon-192.png',
@@ -55,7 +27,7 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#0A0A0B',
+  themeColor: '#08080A',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
@@ -99,10 +71,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html
       lang="en"
-      className={`${anton.variable} ${rubikGlitch.variable} ${anekLatin.variable} ${jetbrainsMono.variable} dark`}
+      className="dark"
     >
       <body className="min-h-screen bg-[var(--bg)] font-sans text-base text-[var(--fg)] antialiased selection:bg-[var(--orange)] selection:text-[var(--ink)]">
-        <div aria-hidden="true" className="ah-grain" />
+
         <AppProviders>
           <AppChrome
             demoMode={isDemoMode}

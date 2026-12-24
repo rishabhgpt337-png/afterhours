@@ -14,15 +14,15 @@ export interface ButtonProps extends ComponentProps<'button'> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--orange)] border-2 border-[var(--ink)] text-[var(--ink)] font-bold shadow-[4px_4px_0_#0A0A0B] hover:bg-[#FF7442] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[2px_2px_0_#0A0A0B]',
+    'bg-[var(--orange)] border-2 border-[var(--ink)] text-[var(--ink)] font-bold hover:bg-[#FF54AC] active:translate-y-[1px]',
   acid:
-    'bg-[var(--acid)] border-2 border-[var(--ink)] text-[var(--ink)] font-bold shadow-[4px_4px_0_#0A0A0B] hover:bg-[#F2FF70] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[2px_2px_0_#0A0A0B]',
+    'bg-[var(--acid)] border-2 border-[var(--ink)] text-[var(--ink)] font-bold hover:bg-[#FFFFFF] active:translate-y-[1px]',
   outline:
     'bg-[var(--bg-elevated)] border border-[var(--border-bright)] text-[var(--fg)] hover:bg-[var(--bg-raised)] hover:border-[var(--fg)] active:bg-[var(--bg-raised)]',
   ghost:
     'bg-transparent border border-transparent text-[var(--fg-muted)] hover:bg-[var(--bg-raised)] hover:text-[var(--fg)]',
   inverted:
-    'bg-[var(--paper)] border-2 border-[var(--ink)] text-[var(--ink)] font-bold shadow-[4px_4px_0_#FF5B1F] hover:bg-[#FFFFFF] active:translate-x-[1px] active:translate-y-[1px]',
+    'bg-[var(--paper)] border-2 border-[var(--ink)] text-[var(--ink)] font-bold hover:bg-[#FFFFFF] active:translate-y-[1px]',
   destructive:
     'bg-[#FF3355]/20 border border-[#FF3355]/60 text-[#FF8CA0] hover:bg-[#FF3355]/30',
 }

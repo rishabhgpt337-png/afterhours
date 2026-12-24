@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AuthError, requireUser } from '@/lib/auth'
-import { database, one } from '@/lib/db'
+import { database, demo, one } from '@/lib/db'
 import { getUnlockedPrivateAddress } from '@/lib/events'
-import { AppError, audit, requestRefund } from '@/lib/payments'
+import { AppError, audit, requestRefund, checkBuyerAge } from '@/lib/payments'
 import { generateTicketQrDataUrl, signTicketPayload } from '@/lib/qr'
 import { originCheck } from '@/lib/utils'
 import type { OrderStatus, OrderType, TicketStatus } from '@/lib/types'
@@ -229,8 +229,8 @@ export async function POST(req: Request) {
            FROM tickets t
            JOIN orders o ON o.id = t.order_id
            JOIN events e ON e.id = t.event_id
-           WHERE t.id = $1
-           FOR UPDATE OF t`,
+           WHERE t.id = $1 AND o.status='confirmed' AND e.status='published'
+           FOR UPDATE OF t,o`,
           data.ticketId
         )
 
@@ -270,9 +270,11 @@ export async function POST(req: Request) {
             throw new AppError('You cannot transfer a ticket to yourself.', 400)
           }
 
+          if (demo) throw new AppError('Use a transfer code in demo mode so the recipient can verify their age.', 409)
+          await checkBuyerAge(tx, recipient.id, ticket.event_id)
           await tx.query(
-            `UPDATE tickets SET status = 'transferred', transfer_token = $1 WHERE id = $2`,
-            [transferToken, ticket.id]
+            `UPDATE tickets SET status = 'transferred', transfer_token = NULL WHERE id = $1`,
+            [ticket.id]
           )
 
           const newOrderId = `ord-trf-${randomUUID().slice(0, 10)}`
@@ -318,6 +320,7 @@ export async function POST(req: Request) {
             ]
           )
 
+          await tx.query('INSERT INTO ticket_transfer_links(previous_ticket_id,next_ticket_id) VALUES ($1,$2)', [ticket.id, newTicketId])
           await audit(tx, user.id, 'ticket.transferred_direct', ticket.id, 'ticket', {
             recipient_id: recipient.id,
             new_ticket_id: newTicketId,
@@ -373,8 +376,9 @@ export async function POST(req: Request) {
            FROM tickets t
            JOIN orders o ON o.id = t.order_id
            JOIN events e ON e.id = t.event_id
-           WHERE t.transfer_token = $1 AND t.status = 'valid'
-           FOR UPDATE OF t`,
+           WHERE t.transfer_token = $1 AND t.status = 'valid' AND o.status='confirmed' AND e.status='published'
+             AND COALESCE(e.ends_at, e.starts_at+interval '4 hours')>now()
+           FOR UPDATE OF t,o`,
           data.transferToken
         )
 
@@ -385,6 +389,7 @@ export async function POST(req: Request) {
           throw new AppError('You already hold this ticket in your wallet.', 400)
         }
 
+        await checkBuyerAge(tx, user.id, ticket.event_id)
         await tx.query(
           `UPDATE tickets SET status = 'transferred', transfer_token = NULL WHERE id = $1`,
           [ticket.id]
@@ -432,6 +437,7 @@ export async function POST(req: Request) {
           ]
         )
 
+        await tx.query('INSERT INTO ticket_transfer_links(previous_ticket_id,next_ticket_id) VALUES ($1,$2)', [ticket.id, newTicketId])
         await audit(tx, user.id, 'ticket.transfer_claimed', newTicketId, 'ticket', {
           previous_ticket_id: ticket.id,
         })

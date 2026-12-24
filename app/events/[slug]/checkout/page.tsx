@@ -1,8 +1,9 @@
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { getSessionUser } from '@/lib/auth'
 import { database, demo, one } from '@/lib/db'
 import { getEventBySlugOrId } from '@/lib/events'
 import { getPlatformConfig } from '@/lib/payments'
+import { normalizeSource, getResumableOrder } from '@/lib/host-analytics'
 import type { Order } from '@/lib/types'
 import { CheckoutClient } from '@/components/events/CheckoutClient'
 
@@ -34,6 +35,7 @@ export default async function EventCheckoutPage({ params, searchParams }: Props)
   const inviteCode = pickOne(rawSearch.invite)
   const vipTableId = pickOne(rawSearch.vipTable)
   const orderId = pickOne(rawSearch.orderId)
+  const source = normalizeSource(pickOne(rawSearch.source))
 
   const db = await database()
   const cfg = await getPlatformConfig(db)
@@ -57,10 +59,19 @@ export default async function EventCheckoutPage({ params, searchParams }: Props)
       existingOrder =
         (await one<Order>(
           db,
-          'SELECT * FROM orders WHERE id = $1 AND user_id = $2',
+          'SELECT * FROM orders WHERE id = $1 AND user_id = $2 AND event_id = $3',
           orderId,
-          viewer.id
+          viewer.id,
+          event.id
         )) ?? null
+      if (existingOrder?.status === 'confirmed') redirect('/account/tickets')
+      if (!existingOrder || !['requested', 'approved', 'pending'].includes(existingOrder.status)) {
+        redirect('/account/bookings')
+      }
+      if (existingOrder.status === 'pending' &&
+          (!demo || !(await getResumableOrder(db, viewer.id, orderId, event.id)))) {
+        redirect('/account/bookings')
+      }
     } else {
       existingOrder =
         (await one<Order>(
@@ -87,6 +98,7 @@ export default async function EventCheckoutPage({ params, searchParams }: Props)
   if (inviteCode) qs.set('invite', inviteCode)
   if (vipTableId) qs.set('vipTable', vipTableId)
   if (orderId) qs.set('orderId', orderId)
+  if (source !== 'unknown') qs.set('source', source)
   const checkoutPath = `/events/${event.slug}/checkout${qs.toString() ? `?${qs.toString()}` : ''}`
 
   return (

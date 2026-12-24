@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { AuthError, isClubManagerOrOwner, requireUser } from '@/lib/auth'
 import { getClubWorkspaceData } from '@/lib/dashboard-data'
 import { database, demo, one } from '@/lib/db'
-import { AppError, audit, captureOrderPayment, getPlatformConfig } from '@/lib/payments'
+import { AppError, audit, checkBuyerAge, getPlatformConfig } from '@/lib/payments'
 import { signTicketPayload } from '@/lib/qr'
 import { MUMBAI_AREAS } from '@/lib/types'
 import { originCheck, slugify } from '@/lib/utils'
@@ -182,6 +182,9 @@ export async function POST(req: Request) {
       const allowed = await isClubManagerOrOwner(db, parsed.clubId, user.id)
       if (!allowed) throw new AppError('Unauthorized to manage VIP tables for this club.', 403)
 
+      if (parsed.eventId && !(await one(db, 'SELECT id FROM events WHERE id=$1 AND club_id=$2', parsed.eventId, parsed.clubId))) {
+        throw new AppError('Choose an event belonging to this club.', 403)
+      }
       const defaultImg =
         'https://images.unsplash.com/photo-1566737236500-c8ac43014a67?auto=format&fit=crop&w=1400&q=80'
 
@@ -295,27 +298,23 @@ export async function POST(req: Request) {
 
       if (parsed.decision === 'approve') {
         if (order.status === 'confirmed') return Response.json({ ok: true, status: 'confirmed' })
-        await db.query(`UPDATE orders SET status = 'approved' WHERE id = $1`, [order.id])
+        const approved = await one(db, "UPDATE orders SET status='approved' WHERE id=$1 AND status='requested' AND total_paise=0 RETURNING id", order.id)
+        if (!approved) throw new AppError('Only unpaid free requests can be approved here.', 409)
         await audit(db, user.id, 'vip_reservation.approved', order.id, 'order')
         return Response.json({ ok: true, status: 'approved' })
       }
 
       if (parsed.decision === 'confirm') {
         if (order.status === 'confirmed') return Response.json({ ok: true, status: 'confirmed' })
-        if (['pending', 'creating', 'approved'].includes(order.status)) {
-          await captureOrderPayment(db, {
-            orderId: order.id,
-            gatewayPaymentId: `vip_confirm_${randomUUID().slice(0, 8)}`,
-            amountPaise: order.total_paise,
-            currency: 'INR',
-            status: 'captured',
-          })
-        } else if (order.status === 'requested') {
+        if (order.total_paise || !order.event_id || !['requested','approved'].includes(order.status)) {
+          throw new AppError('Paid reservations require verified checkout.', 409)
+        }
+        {
           await db.transaction(async (tx) => {
-            await tx.query(
-              `UPDATE orders SET status = 'confirmed', paid_at = now() WHERE id = $1`,
-              [order.id]
-            )
+            await checkBuyerAge(tx, order.user_id, order.event_id!)
+            const confirmed = await one(tx,
+              "UPDATE orders SET status='confirmed', paid_at=now() WHERE id=$1 AND total_paise=0 AND status IN ('requested','approved') AND event_id IN (SELECT id FROM events WHERE status='published' AND starts_at>now()) RETURNING id", order.id)
+            if (!confirmed) throw new AppError('Reservation unavailable.', 409)
             if (order.vip_table_id) {
               await tx.query(
                 'UPDATE vip_tables SET booked_slots = booked_slots + 1 WHERE id = $1',
@@ -351,21 +350,8 @@ export async function POST(req: Request) {
 
       // decline
       await db.transaction(async (tx) => {
-        if (order.status === 'confirmed' && order.vip_table_id) {
-          await tx.query(
-            'UPDATE vip_tables SET booked_slots = GREATEST(0, booked_slots - 1) WHERE id = $1',
-            [order.vip_table_id]
-          )
-          await tx.query(
-            `UPDATE tickets SET status = 'voided' WHERE order_id = $1 AND status = 'valid'`,
-            [order.id]
-          )
-          await tx.query(
-            `UPDATE payouts SET status = 'reversed' WHERE order_id = $1 AND status IN ('on_hold', 'pending')`,
-            [order.id]
-          )
-        }
-        await tx.query(`UPDATE orders SET status = 'declined' WHERE id = $1`, [order.id])
+        const declined = await one(tx, "UPDATE orders SET status='declined' WHERE id=$1 AND status IN ('requested','approved') RETURNING id", order.id)
+        if (!declined) throw new AppError('Only open requests can be declined. Confirmed bookings require a refund.', 409)
         await tx.query(
           `INSERT INTO notifications (id, user_id, title, body, kind, link)
            VALUES ($1, $2, 'VIP table request update', 'Your VIP table request was declined by the club.', 'info', '/account/bookings')`,

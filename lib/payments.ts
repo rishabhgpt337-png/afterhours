@@ -1,6 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { database, demo, one, type DB } from './db'
-import { sendTicketEmail } from './email'
+import { assertBuyerAge } from './age'
+import { assertPaidEventApproved } from './host-safety'
 import { signTicketPayload } from './qr'
 import type {
   ClubSubscriptionTier,
@@ -72,28 +73,25 @@ export async function audit(
   )
 }
 
-export async function razor<T>(endpoint: string, body: unknown): Promise<T> {
-  const { RAZORPAY_KEY_ID: key, RAZORPAY_KEY_SECRET: secret } = process.env
-  if (!key || !secret) {
-    throw new AppError('Paid checkout requires Razorpay credentials.', 503)
+// No live provider is enabled. This check precedes every financial mutation.
+export function requireDemoPayments() {
+  if (!demo || process.env.NODE_ENV === 'production') {
+    throw new AppError('Payments and refunds are unavailable until provider onboarding is complete.', 503)
   }
-  const response = await fetch('https://api.razorpay.com/v1/' + endpoint, {
-    method: 'POST',
-    headers: {
-      Authorization: 'Basic ' + Buffer.from(`${key}:${secret}`).toString('base64'),
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15000),
-  })
-  if (!response.ok) {
-    throw new AppError(
-      'Razorpay rejected the request. Check the provider dashboard.',
-      502,
-      response.status >= 400 && response.status < 500 && response.status !== 429
-    )
+}
+
+export async function checkBuyerAge(db: DB, userId: string, eventId: string) {
+  try {
+    await assertBuyerAge(db, userId, eventId)
+  } catch {
+    throw new AppError('Verify your date of birth and meet the event age requirement to continue.', 403)
   }
-  return (await response.json()) as T
+}
+
+async function checkEventPayment(db: DB, userId: string, eventId: string, amount: number) {
+  if (amount > 0) requireDemoPayments()
+  await checkBuyerAge(db, userId, eventId)
+  if (amount > 0) await assertPaidEventApproved(db, eventId)
 }
 
 export async function validateDiscountCode(
@@ -230,7 +228,7 @@ async function finalizeConfirmedOrderSideEffects(
       starts_at: string
     }>(
       tx,
-      `SELECT e.organizer_id, e.club_id, c.owner_id AS club_owner_id, e.starts_at
+      `SELECT e.organizer_id, e.club_id, c.owner_id AS club_owner_id, COALESCE(e.ends_at,e.starts_at+interval '4 hours') AS starts_at
        FROM events e
        LEFT JOIN clubs c ON c.id = e.club_id
        WHERE e.id = $1`,
@@ -241,7 +239,7 @@ async function finalizeConfirmedOrderSideEffects(
       const recipientId = evt.club_owner_id || evt.organizer_id
       const recipientType = evt.club_id ? 'club' : 'organizer'
       const holdBase = Math.max(Date.now(), new Date(evt.starts_at).getTime())
-      const holdUntil = new Date(holdBase + cfg.payout_hold_hours * 3600 * 1000).toISOString()
+      const holdUntil = new Date(holdBase + Math.max(48, cfg.payout_hold_hours) * 3600 * 1000).toISOString()
 
       await tx.query(
         `INSERT INTO payouts (id, order_id, recipient_id, club_id, recipient_type, amount_paise, status, hold_until)
@@ -323,15 +321,11 @@ export async function createTicketOrder(
       max_capacity: number
       commission_override_bps: number | null
       club_commission_bps: number | null
-      organizer_rzp_id: string | null
     }>(
       tx,
-      `SELECT e.*, c.commission_bps AS club_commission_bps,
-              COALESCE(co.razorpay_account_id, org.razorpay_account_id) AS organizer_rzp_id
+      `SELECT e.*, c.commission_bps AS club_commission_bps
        FROM events e
        LEFT JOIN clubs c ON c.id = e.club_id
-       LEFT JOIN profiles co ON co.id = c.owner_id
-       JOIN profiles org ON org.id = e.organizer_id
        WHERE e.id = $1
        FOR UPDATE OF e`,
       input.eventId
@@ -340,10 +334,7 @@ export async function createTicketOrder(
     if (!evt || evt.status !== 'published') {
       throw new AppError('This event is not open for booking.', 409)
     }
-    const cutoff = evt.ends_at
-      ? new Date(evt.ends_at)
-      : new Date(new Date(evt.starts_at).getTime() + 4 * 3600 * 1000)
-    if (cutoff <= new Date()) {
+    if (new Date(evt.starts_at) <= new Date()) {
       throw new AppError('Booking for this event has closed.', 409)
     }
     if (evt.age_restriction > 0 && !input.ageAccepted) {
@@ -447,6 +438,8 @@ export async function createTicketOrder(
       gatewayFeeBps: cfg.gateway_fee_bps,
     })
 
+    await checkEventPayment(tx, input.userId, evt.id, amounts.totalPaise)
+
     // Check if user already has an approved request for this event/tier
     const approvedExisting = await one<Order>(
       tx,
@@ -547,70 +540,10 @@ export async function createTicketOrder(
 
     await audit(tx, input.userId, `order.${nextStatus}`, order.id, 'order')
 
-    return {
-      order,
-      organizerRzpId: evt.organizer_rzp_id,
-      startsAt: evt.starts_at,
-    }
+    return { order }
   })
 
-  if (result.order.status === 'confirmed') {
-    await sendTicketEmail(db, result.order.id).catch(() => {})
-    return { order: result.order, demoCheckout: false, razorpay: null }
-  }
-
-  if (result.order.status === 'requested') {
-    return { order: result.order, demoCheckout: false, razorpay: null }
-  }
-
-  // Pending paid order
-  const hasRazorpay = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET)
-  if (demo || !hasRazorpay) {
-    if (!demo && !hasRazorpay) {
-      throw new AppError('Paid checkout requires Razorpay credentials.', 503)
-    }
-    return { order: result.order, demoCheckout: true, razorpay: null }
-  }
-
-  const holdUntil = Math.max(
-    Math.floor(Date.now() / 1000) + 86400,
-    Math.floor(new Date(result.startsAt).getTime() / 1000) + 86400
-  )
-  const provider = await razor<{ id: string }>('orders', {
-    amount: result.order.total_paise,
-    currency: 'INR',
-    receipt: result.order.id,
-    notes: { local_order_id: result.order.id },
-    ...(result.organizerRzpId && result.order.organizer_net_paise > 0
-      ? {
-          transfers: [
-            {
-              account: result.organizerRzpId,
-              amount: result.order.organizer_net_paise,
-              currency: 'INR',
-              on_hold: true,
-              on_hold_until: holdUntil,
-            },
-          ],
-        }
-      : {}),
-  })
-
-  await db.query('UPDATE orders SET gateway_order_id = $1 WHERE id = $2', [
-    provider.id,
-    result.order.id,
-  ])
-  const updatedOrder = (await one<Order>(db, 'SELECT * FROM orders WHERE id = $1', result.order.id))!
-
-  return {
-    order: updatedOrder,
-    demoCheckout: false,
-    razorpay: {
-      key: process.env.RAZORPAY_KEY_ID!,
-      orderId: provider.id,
-      amount: updatedOrder.total_paise,
-    },
-  }
+  return { order: result.order, demoCheckout: result.order.status === 'pending', razorpay: null }
 }
 
 export interface CreateVipTableOrderInput {
@@ -677,7 +610,19 @@ export async function createVipTableOrder(
       gatewayFeeBps: cfg.gateway_fee_bps,
     })
 
-    const orderId = `ord-${randomUUID().slice(0, 12)}`
+    if (table.event_id) {
+      const event = await one<{ id: string }>(tx,
+        "SELECT id FROM events WHERE id=$1 AND club_id=$2 AND status='published' AND starts_at>now() AND NOT is_private AND NOT approval_required FOR UPDATE",
+        table.event_id, table.club_id)
+      if (!event) throw new AppError('This event is unavailable for direct VIP booking.', 409)
+      await checkEventPayment(tx, input.userId, table.event_id, amounts.totalPaise)
+    } else if (amounts.totalPaise > 0) {
+      throw new AppError('Paid VIP bookings require an approved event.', 403)
+    } else {
+      // No event age or attendance evidence can be tied to a standalone table.
+      throw new AppError('Choose a VIP table linked to a published event.', 409)
+    }
+    const orderId = 'ord-' + randomUUID().slice(0, 12)
     const status = amounts.totalPaise === 0 ? 'confirmed' : 'pending'
     const expiresAt =
       status === 'pending' ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null
@@ -719,36 +664,7 @@ export async function createVipTableOrder(
     return created
   })
 
-  if (order.status === 'confirmed') {
-    return { order, demoCheckout: false, razorpay: null }
-  }
-
-  const hasRazorpay = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET)
-  if (demo || !hasRazorpay) {
-    if (!demo && !hasRazorpay) {
-      throw new AppError('Paid VIP reservation requires Razorpay credentials.', 503)
-    }
-    return { order, demoCheckout: true, razorpay: null }
-  }
-
-  const provider = await razor<{ id: string }>('orders', {
-    amount: order.total_paise,
-    currency: 'INR',
-    receipt: order.id,
-    notes: { local_order_id: order.id, type: 'vip_table' },
-  })
-  await db.query('UPDATE orders SET gateway_order_id = $1 WHERE id = $2', [provider.id, order.id])
-  const updated = (await one<Order>(db, 'SELECT * FROM orders WHERE id = $1', order.id))!
-
-  return {
-    order: updated,
-    demoCheckout: false,
-    razorpay: {
-      key: process.env.RAZORPAY_KEY_ID!,
-      orderId: provider.id,
-      amount: updated.total_paise,
-    },
-  }
+  return { order, demoCheckout: order.status === 'pending', razorpay: null }
 }
 
 export interface CapturePaymentInput {
@@ -768,7 +684,13 @@ export async function captureOrderPayment(
   db: DB,
   payment: CapturePaymentInput
 ): Promise<Order | undefined> {
-  if (payment.currency !== 'INR' || payment.status !== 'captured') return undefined
+  requireDemoPayments()
+  if (payment.currency !== 'INR' || payment.status !== 'captured' ||
+      !Number.isSafeInteger(payment.amountPaise) || payment.amountPaise <= 0 ||
+      typeof payment.gatewayPaymentId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(payment.gatewayPaymentId) ||
+      (!payment.orderId && !payment.gatewayOrderId)) {
+    throw new AppError('Invalid payment evidence.', 400)
+  }
 
   const confirmedOrder = await db.transaction(async (tx) => {
     const order = payment.orderId
@@ -781,19 +703,30 @@ export async function captureOrderPayment(
 
     if (!order) throw new AppError('Order not found for payment capture.', 404)
 
+    if ((payment.gatewayOrderId ?? null) !== order.gateway_order_id ||
+        order.total_paise !== payment.amountPaise) {
+      throw new AppError('Captured amount or identifier does not match order.', 409)
+    }
     if (order.status === 'confirmed') {
-      if (order.gateway_payment_id && order.gateway_payment_id !== payment.gatewayPaymentId) {
+      if (order.gateway_payment_id !== payment.gatewayPaymentId) {
         throw new AppError('Payment does not match the captured order.', 409)
       }
       return order
     }
-
-    if (!['pending', 'creating', 'approved'].includes(order.status)) {
-      throw new AppError(`Cannot capture payment for order in status "${order.status}".`, 409)
+    if (order.status !== 'pending' || !order.expires_at || new Date(order.expires_at).getTime() <= Date.now()) {
+      throw new AppError('This payment hold is unavailable or expired.', 409)
     }
-    if (order.total_paise !== payment.amountPaise) {
-      throw new AppError('Captured amount does not match order total.', 409)
+    if (order.event_id) {
+      const active = await one(tx, "SELECT id FROM events WHERE id=$1 AND status='published' AND starts_at>now() FOR UPDATE", order.event_id)
+      if (!active) throw new AppError('This event is no longer available.', 409)
+      await checkEventPayment(tx, order.user_id, order.event_id, order.total_paise)
+    } else if (order.order_type !== 'subscription') {
+      throw new AppError('Missing event for payment.', 409)
     }
+    const receipt = await one(tx,
+      "INSERT INTO payment_receipts(order_id,payment_id,gateway_order_id,amount_paise,currency) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING order_id",
+      order.id, payment.gatewayPaymentId, payment.gatewayOrderId, payment.amountPaise, payment.currency)
+    if (!receipt) throw new AppError('Payment reference already recorded.', 409)
 
     await tx.query(
       `UPDATE orders
@@ -855,9 +788,6 @@ export async function captureOrderPayment(
     return updated
   })
 
-  if (confirmedOrder.order_type === 'ticket') {
-    await sendTicketEmail(db, confirmedOrder.id).catch(() => {})
-  }
   return confirmedOrder
 }
 
@@ -876,7 +806,7 @@ export async function demoCaptureOrder(
 
   const captured = await captureOrderPayment(db, {
     orderId: existing.id,
-    gatewayPaymentId: `pay_demo_${randomUUID().slice(0, 10)}`,
+    gatewayPaymentId: 'pay_demo_' + existing.id,
     amountPaise: existing.total_paise,
     currency: 'INR',
     status: 'captured',
@@ -900,8 +830,6 @@ export async function handleRazorpayWebhook(
     event?: string
     payload?: {
       payment?: { entity?: { id: string; order_id: string; amount: number; currency: string; status: string } }
-      transfer?: { entity?: { id: string; source: string; amount: number } }
-      refund?: { entity?: { id: string; payment_id: string; amount: number } }
     }
   }
   try {
@@ -910,160 +838,104 @@ export async function handleRazorpayWebhook(
     return { status: 400, body: 'Invalid payload' }
   }
 
-  const db = await database()
-  if (data.event === 'payment.captured' && data.payload?.payment?.entity) {
-    const p = data.payload.payment.entity
-    await captureOrderPayment(db, {
-      gatewayOrderId: p.order_id,
-      gatewayPaymentId: p.id,
-      amountPaise: p.amount,
-      currency: p.currency,
-      status: p.status,
-    })
-  } else if (
-    (data.event === 'transfer.processed' || data.event === 'transfer.failed') &&
-    data.payload?.transfer?.entity
-  ) {
-    const t = data.payload.transfer.entity
-    const nextStatus = data.event === 'transfer.processed' ? 'processed' : 'failed'
-    await db.query(
-      `UPDATE payouts p SET transfer_id = $1, status = $2
-       FROM orders o
-       WHERE p.order_id = o.id
-         AND (o.gateway_order_id = $3 OR o.gateway_payment_id = $3)
-         AND p.amount_paise = $4`,
-      [t.id, nextStatus, t.source, t.amount]
-    )
-    await audit(db, null, data.event, t.id, 'payout')
-  } else if (
-    (data.event === 'refund.processed' || data.event === 'refund.failed') &&
-    data.payload?.refund?.entity
-  ) {
-    const r = data.payload.refund.entity
-    if (data.event === 'refund.processed') {
-      await db.query(
-        `UPDATE orders SET status = 'refunded' WHERE gateway_payment_id = $1`,
-        [r.payment_id]
-      )
-    }
-    await audit(db, null, data.event, r.id, 'refund')
+  requireDemoPayments()
+  const p = data?.payload?.payment?.entity
+  if (data?.event !== 'payment.captured' || !p || typeof p.order_id !== 'string' ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(p.order_id)) {
+    return { status: 400, body: 'Unsupported or invalid payment event' }
   }
+  await captureOrderPayment(await database(), {
+    gatewayOrderId: p.order_id, gatewayPaymentId: p.id, amountPaise: p.amount,
+    currency: p.currency, status: p.status,
+  })
 
   return { status: 200, body: { ok: true } }
 }
 
-/** Process a user or organizer refund request obeying event refund_policy_bps & deadline. */
-export async function requestRefund(
-  db: DB,
-  orderId: string,
-  actorId: string
-): Promise<{ orderId: string; refundPaise: number; status: string }> {
-  const result = await db.transaction(async (tx) => {
-    const order = await one<Order>(tx, 'SELECT * FROM orders WHERE id = $1 FOR UPDATE', orderId)
-    if (!order) throw new AppError('Order not found.', 404)
-
-    const actor = await one<{ role: string }>(tx, 'SELECT role FROM profiles WHERE id = $1', actorId)
-    const isAdmin = actor?.role === 'admin'
-    if (order.user_id !== actorId && !isAdmin) {
-      throw new AppError('You are not authorized to refund this order.', 403)
+/** Only call inside the transaction marking an event cancelled. */
+export async function refundCancelledEvent(tx: DB, eventId: string, actorId: string) {
+  const cancelled = await one(tx, "SELECT id FROM events WHERE id=$1 AND status='cancelled' FOR UPDATE", eventId)
+  if (!cancelled) throw new AppError('Event must be cancelled before reversal.', 409)
+  const orders = await tx.query<Order>(
+    "SELECT * FROM orders WHERE event_id=$1 AND status='confirmed' AND id NOT LIKE 'ord-trf-%' ORDER BY id FOR UPDATE",
+    [eventId])
+  for (const order of orders) {
+    if (order.total_paise > 0) {
+      requireDemoPayments()
+      await reverseOrder(tx, order, actorId, order.total_paise)
     }
-    if (order.status !== 'confirmed') {
-      throw new AppError(`Cannot refund an order in "${order.status}" state.`, 409)
-    }
-
-    let refundBps = 10000
-    if (order.event_id) {
-      const evt = await one<{
-        starts_at: string
-        status: string
-        refund_policy_bps: number
-        refund_deadline_hours: number
-      }>(tx, 'SELECT starts_at, status, refund_policy_bps, refund_deadline_hours FROM events WHERE id = $1', order.event_id)
-      if (evt) {
-        refundBps = evt.status === 'cancelled' ? 10000 : evt.refund_policy_bps
-        if (evt.status !== 'cancelled' && !isAdmin) {
-          const deadlineMs =
-            new Date(evt.starts_at).getTime() - evt.refund_deadline_hours * 3600 * 1000
-          if (Date.now() > deadlineMs) {
-            throw new AppError(
-              `Refund window closed (${evt.refund_deadline_hours}h before event start).`,
-              409
-            )
-          }
-          if (refundBps === 0) {
-            throw new AppError('Tickets for this event are non-refundable.', 409)
-          }
-        }
-      }
-    }
-
-    const checkedIn = await one<{ count: number }>(
-      tx,
-      `SELECT count(*)::int AS count FROM tickets WHERE order_id = $1 AND status = 'checked_in'`,
-      order.id
-    )
-    if ((checkedIn?.count ?? 0) > 0 && !isAdmin) {
-      throw new AppError('Checked-in tickets cannot be refunded.', 409)
-    }
-
-    const refundPaise = Math.round((order.total_paise * refundBps) / 10000)
-
-    await tx.query(`UPDATE orders SET status = 'refunded' WHERE id = $1`, [order.id])
-    await tx.query(
-      `UPDATE tickets SET status = 'refunded' WHERE order_id = $1 AND status IN ('valid', 'transferred')`,
-      [order.id]
-    )
-
-    if (order.order_type === 'ticket' && order.tier_id) {
-      await tx.query(
-        'UPDATE ticket_tiers SET sold_count = GREATEST(0, sold_count - $1) WHERE id = $2',
-        [order.quantity, order.tier_id]
-      )
-    } else if (order.order_type === 'vip_table' && order.vip_table_id) {
-      await tx.query(
-        'UPDATE vip_tables SET booked_slots = GREATEST(0, booked_slots - 1) WHERE id = $1',
-        [order.vip_table_id]
-      )
-    }
-
-    await tx.query(
-      `UPDATE payouts SET status = 'reversed' WHERE order_id = $1 AND status IN ('on_hold', 'pending')`,
-      [order.id]
-    )
-    await tx.query(
-      `UPDATE referrals SET status = 'voided' WHERE order_id = $1 AND status IN ('pending', 'approved')`,
-      [order.id]
-    )
-
-    await tx.query(
-      `INSERT INTO notifications (id, user_id, title, body, kind, link)
-       VALUES ($1, $2, 'Refund processed', $3, 'payout', '/account/bookings')`,
-      [
-        `notif-${randomUUID().slice(0, 12)}`,
-        order.user_id,
-        `Refund of ₹${(refundPaise / 100).toFixed(0)} initiated for order ${order.id}.`,
-      ]
-    )
-    await audit(tx, actorId, 'order.refunded', order.id, 'order', { refund_paise: refundPaise })
-
-    return { orderId: order.id, refundPaise, gatewayPaymentId: order.gateway_payment_id }
-  })
-
-  if (
-    !demo &&
-    result.gatewayPaymentId &&
-    result.refundPaise > 0 &&
-    process.env.RAZORPAY_KEY_ID &&
-    process.env.RAZORPAY_KEY_SECRET
-  ) {
-    await razor(`payments/${result.gatewayPaymentId}/refund`, {
-      amount: result.refundPaise,
-      reverse_all: true,
-      receipt: result.orderId,
-    })
   }
+  await tx.query("UPDATE orders SET status='cancelled' WHERE event_id=$1 AND status IN ('requested','approved','pending','creating','confirmed')", [eventId])
+  await tx.query("UPDATE tickets SET status='voided', transfer_token=NULL WHERE event_id=$1 AND status <> 'refunded'", [eventId])
+}
 
-  return { orderId: result.orderId, refundPaise: result.refundPaise, status: 'refunded' }
+async function reverseOrder(tx: DB, order: Order, actorId: string, refundPaise: number) {
+  const refundId = 'rf_demo_' + randomUUID()
+  await tx.query('INSERT INTO payment_refunds (order_id,refund_id,amount_paise) VALUES ($1,$2,$3)', [order.id, refundId, refundPaise])
+  // Transferred passes follow the original purchase. Never restore stock twice.
+  await tx.query(
+    `WITH RECURSIVE chain(id) AS (
+       SELECT id FROM tickets WHERE order_id=$1
+       UNION SELECT l.next_ticket_id FROM ticket_transfer_links l JOIN chain ON chain.id=l.previous_ticket_id
+     ), invalidated AS (
+       UPDATE tickets SET status='refunded',transfer_token=NULL WHERE id IN (SELECT id FROM chain) RETURNING order_id
+     )
+     UPDATE orders SET status='refunded' WHERE id=$1 OR id IN (SELECT order_id FROM invalidated)`,
+    [order.id])
+  if (order.order_type === 'ticket' && order.tier_id) {
+    await tx.query('UPDATE ticket_tiers SET sold_count=GREATEST(0,sold_count-$1) WHERE id=$2', [order.quantity, order.tier_id])
+  } else if (order.order_type === 'vip_table' && order.vip_table_id) {
+    await tx.query('UPDATE vip_tables SET booked_slots=GREATEST(0,booked_slots-1) WHERE id=$1', [order.vip_table_id])
+  }
+  if (order.discount_code) {
+    await tx.query('UPDATE discount_codes SET used_count=GREATEST(0,used_count-1) WHERE UPPER(code)=UPPER($1)', [order.discount_code])
+  }
+  await tx.query("UPDATE payouts SET status='reversed' WHERE order_id=$1", [order.id])
+  await tx.query(
+    `WITH reversed AS (
+       UPDATE referrals SET status='voided' WHERE order_id=$1 AND status IN ('approved','paid')
+       RETURNING promoter_id,commission_paise
+     ) UPDATE promoters p SET total_earned_paise=GREATEST(0,p.total_earned_paise-r.commission_paise)
+       FROM reversed r WHERE p.id=r.promoter_id`, [order.id])
+  await tx.query("UPDATE referrals SET status='voided' WHERE order_id=$1 AND status='pending'", [order.id])
+  await tx.query(
+    `INSERT INTO notifications (id,user_id,title,body,kind,link)
+     VALUES ($1,$2,'Demo refund recorded',$3,'payout','/account/bookings')`,
+    ['notif-' + randomUUID(), order.user_id, 'INR ' + (refundPaise / 100).toFixed(2) + ' for ' + order.id + '. No money moved.'])
+  await audit(tx, actorId, 'order.refunded', order.id, 'order', { refund_paise: refundPaise, refund_id: refundId, mode: 'demo' })
+  return { orderId: order.id, refundId, refundPaise, status: 'refunded' }
+}
+
+/** Buyer refunds follow event policy. Admin remediation and cancellations are full reversals. */
+export async function requestRefund(db: DB, orderId: string, actorId: string) {
+  requireDemoPayments()
+  return db.transaction(async tx => {
+    const order = await one<Order>(tx, 'SELECT * FROM orders WHERE id=$1 FOR UPDATE', orderId)
+    const actor = await one<{role:string}>(tx, 'SELECT role FROM profiles WHERE id=$1 AND NOT suspended', actorId)
+    const admin = actor?.role === 'admin'
+    if (!actor || !order || (!admin && order.user_id !== actorId)) throw new AppError('Order unavailable.', 403)
+    if (order.status === 'refunded') {
+      const receipt = await one<{refund_id:string; amount_paise:number}>(tx, 'SELECT refund_id,amount_paise FROM payment_refunds WHERE order_id=$1', order.id)
+      if (receipt) return { orderId, refundId: receipt.refund_id, refundPaise: receipt.amount_paise, status: 'refunded' }
+    }
+    if (order.status !== 'confirmed' || order.id.startsWith('ord-trf-') || !order.event_id) {
+      throw new AppError('Only original confirmed event orders can be refunded.', 409)
+    }
+    const event = await one<{starts_at:string; status:string; refund_policy_bps:number; refund_deadline_hours:number}>(tx,
+      'SELECT starts_at,status,refund_policy_bps,refund_deadline_hours FROM events WHERE id=$1', order.event_id)
+    if (!event) throw new AppError('Event unavailable.', 409)
+    const tickets = await tx.query<{status:string}>('SELECT status FROM tickets WHERE order_id=$1 FOR UPDATE', [order.id])
+    let amount = order.total_paise
+    if (!admin && event.status !== 'cancelled') {
+      if (tickets.some(t => t.status !== 'valid')) throw new AppError('Used or transferred passes cannot be refunded.', 409)
+      if (Date.now() >= new Date(event.starts_at).getTime() - event.refund_deadline_hours * 3600000) {
+        throw new AppError('The refund window has closed.', 409)
+      }
+      if (!event.refund_policy_bps) throw new AppError('This event is non-refundable.', 409)
+      amount = Math.round(amount * event.refund_policy_bps / 10000)
+    }
+    return reverseOrder(tx, order, actorId, amount)
+  })
 }
 
 /** Create a club SaaS subscription checkout order. */
@@ -1073,6 +945,7 @@ export async function createSubscriptionCheckout(
   ownerId: string,
   tier: ClubSubscriptionTier
 ): Promise<CheckoutResponse> {
+  requireDemoPayments()
   const club = await one<{ id: string; owner_id: string; name: string }>(
     db,
     'SELECT id, owner_id, name FROM clubs WHERE id = $1',
@@ -1093,39 +966,13 @@ export async function createSubscriptionCheckout(
   await db.query(
     `INSERT INTO orders (
       id, user_id, club_id, order_type, status, quantity,
-      unit_price_paise, total_paise, platform_fee_paise, gateway_fee_paise, organizer_net_paise
-    ) VALUES ($1, $2, $3, 'subscription', 'pending', 1, $4, $4, $4, 0, 0)`,
+      unit_price_paise, total_paise, platform_fee_paise, gateway_fee_paise, organizer_net_paise, expires_at
+    ) VALUES ($1, $2, $3, 'subscription', 'pending', 1, $4, $4, $4, 0, 0, now()+interval '15 minutes')`,
     [orderId, ownerId, club.id, monthlyPaise]
   )
 
   const order = (await one<Order>(db, 'SELECT * FROM orders WHERE id = $1', orderId))!
-  const hasRazorpay = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET)
-
-  if (demo || !hasRazorpay) {
-    if (!demo && !hasRazorpay) {
-      throw new AppError('Subscription checkout requires Razorpay credentials.', 503)
-    }
-    return { order, demoCheckout: true, razorpay: null }
-  }
-
-  const provider = await razor<{ id: string }>('orders', {
-    amount: order.total_paise,
-    currency: 'INR',
-    receipt: order.id,
-    notes: { club_id: club.id, tier },
-  })
-  await db.query('UPDATE orders SET gateway_order_id = $1 WHERE id = $2', [provider.id, order.id])
-  const updated = (await one<Order>(db, 'SELECT * FROM orders WHERE id = $1', order.id))!
-
-  return {
-    order: updated,
-    demoCheckout: false,
-    razorpay: {
-      key: process.env.RAZORPAY_KEY_ID!,
-      orderId: provider.id,
-      amount: updated.total_paise,
-    },
-  }
+  return { order, demoCheckout: true, razorpay: null }
 }
 
 /** Compatibility helper for legacy callers. */

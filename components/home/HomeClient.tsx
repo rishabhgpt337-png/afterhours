@@ -37,7 +37,7 @@ import { useToast } from '@/components/ui/toast'
 import { ClubCard } from '@/components/shared/ClubCard'
 import { EventCard } from '@/components/shared/EventCard'
 import { getPhotoFallback, StickerBadge } from '@/components/shared/FlyerPrimitives'
-import { MarqueeTicker } from '@/components/shared/MarqueeTicker'
+
 import { TonightSwipeStack } from './TonightSwipeStack'
 
 interface HomeClientProps {
@@ -73,7 +73,7 @@ export function HomeClient({
   const heroLead = initialFeatured[0] ?? weekendPicks[0] ?? null
   const heroBg = heroLead?.cover || getPhotoFallback(heroLead?.id || 'mumbai')
 
-  const visibleFlyers = useMemo(() => {
+  const visibleEvents = useMemo(() => {
     const merged = [...initialFeatured, ...weekendPicks]
     const seen = new Set<string>()
     const unique = merged.filter((ev) => {
@@ -86,12 +86,12 @@ export function HomeClient({
     return filtered.length > 0 ? filtered : unique
   }, [initialFeatured, weekendPicks, selectedHood])
 
-  const tonightCount = initialFeatured.length
+
 
   async function handleToggleFavorite(eventId: string, nextValue: boolean) {
     if (!isSignedIn) {
       toast({
-        title: 'Sign in to save flyers',
+        title: 'Sign in to save events',
         description: 'Takes 5 seconds with one-tap demo or OTP.',
         variant: 'info',
       })
@@ -186,9 +186,9 @@ export function HomeClient({
 
   return (
     <main className="overflow-x-clip">
-      {/* 1. Full-Bleed Risograph Glitch Hero (390px first!) */}
+      {/* 1. Discovery header */}
       <section className="relative overflow-hidden border-b-2 border-[var(--border-bright)] bg-[var(--bg)]">
-        {/* Background full-bleed club photo with halftone contrast */}
+        {/* Background full-bleed club photo */}
         <div aria-hidden="true" className="absolute inset-0">
           <Image
             src={heroBg}
@@ -197,7 +197,7 @@ export function HomeClient({
             priority
             sizes="100vw"
             unoptimized={!heroBg.startsWith('/') && !heroBg.includes('images.unsplash.com')}
-            className="object-cover opacity-35 grayscale contrast-125"
+            className="object-cover opacity-65"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[#0A0A0B]/70 via-[#0A0A0B]/80 to-[#0A0A0B]" />
         </div>
@@ -208,10 +208,10 @@ export function HomeClient({
             <Link
               href="/events?date=today"
               onClick={() => triggerHaptic('tap')}
-              className="sticker-badge bg-[var(--acid)] px-3 py-1.5 text-xs text-[var(--ink)] -rotate-1"
+              className="sticker-badge bg-[var(--acid)] px-3 py-1.5 text-xs text-[var(--ink)]"
             >
               <span className="size-2 rounded-full bg-[var(--orange)]" />
-              <span>{tonightCount} EVENTS TONIGHT</span>
+              <span>Tonight in Mumbai</span>
             </Link>
 
             <button
@@ -220,7 +220,7 @@ export function HomeClient({
                 triggerHaptic('tap')
                 setHoodSheetOpen(true)
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-pill)] border-2 border-[var(--border-bright)] bg-[#0A0A0B]/90 px-3.5 font-mono text-xs font-bold tracking-wide text-[var(--fg)] uppercase hover:border-[var(--orange)]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-pill)] border-2 border-[var(--border-bright)] bg-[#0A0A0B]/90 px-3.5 font-sans text-xs font-bold tracking-wide text-[var(--fg)] hover:border-[var(--orange)]"
             >
               <MapPin aria-hidden="true" className="size-3.5 text-[var(--orange)]" />
               <span>{selectedHood}</span>
@@ -228,32 +228,12 @@ export function HomeClient({
             </button>
           </div>
 
-          {/* Oversized Condensed Poster + Hero Title */}
           <div className="space-y-3">
-            <p className="inline-flex items-center gap-1.5 font-sans text-2xl font-bold tracking-[-0.04em] text-[#F7F5F0] lowercase sm:text-3xl">
-              <span>dwn2night</span>
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 16 16"
-                fill="currentColor"
-                className="-mt-2 -ml-1 size-3.5 text-[#F7F5F0]"
-              >
-                <path d="M8 0.5L9.4 6.6L15.5 8L9.4 9.4L8 15.5L6.6 9.4L0.5 8L6.6 6.6L8 0.5Z" />
-              </svg>
-              <span className="font-mono text-lg font-semibold tracking-normal text-[var(--orange)] sm:text-xl">
-                // bom
-              </span>
-            </p>
-            <h1
-              style={{ fontSize: 'clamp(2.6rem, 11vw, 5rem)' }}
-              className="font-poster text-[var(--fg)]"
-            >
-              MUMBAI AFTER DARK.
-              <span className="block text-[var(--acid)]">NO COVER DRAMA.</span>
+            <h1 className="font-poster text-5xl sm:text-7xl">
+              Mumbai after dark<span className="text-[var(--pink)]">.</span>
             </h1>
-            <p className="max-w-xl text-base leading-snug text-[var(--fg-muted)]">
-              Warehouse techno, Bandra rooftop sundowners, VIP bottle tables &amp; vetted Pali Hill
-              house parties. Instant QR passes in IST.
+            <p className="max-w-xl text-base text-[var(--fg-muted)]">
+              Find club nights, rooftop sets and house parties across the city.
             </p>
           </div>
 
@@ -262,17 +242,17 @@ export function HomeClient({
             <Link
               href="/events"
               onClick={() => triggerHaptic('tap')}
-              className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-5 text-base font-extrabold tracking-wide text-[var(--ink)] uppercase shadow-[5px_5px_0_#000] transition-transform active:translate-y-[1px]"
+              className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-5 text-base font-extrabold tracking-wide text-[var(--ink)] transition-transform active:translate-y-[1px]"
             >
               <Ticket aria-hidden="true" className="size-5" />
-              <span>Browse Tonight&apos;s Flyers</span>
+              <span>Explore events</span>
               <ArrowRight aria-hidden="true" className="size-4" />
             </Link>
 
             <Link
               href="/events?category=house_party"
               onClick={() => triggerHaptic('tap')}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] px-5 text-sm font-bold tracking-wide text-[var(--fg)] uppercase hover:border-[var(--acid)]"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] px-5 text-sm font-bold tracking-wide text-[var(--fg)] hover:border-[var(--acid)]"
             >
               <Lock aria-hidden="true" className="size-4 text-[var(--acid)]" />
               <span>Vetted House Parties</span>
@@ -281,8 +261,7 @@ export function HomeClient({
         </div>
       </section>
 
-      {/* 2. Marquee Ticker */}
-      <MarqueeTicker tone="acid" />
+
 
       {/* 3. Swipeable "Tonight Near You" Card Stack */}
       <section className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
@@ -297,7 +276,7 @@ export function HomeClient({
           </div>
           <Link
             href="/events?date=today"
-            className="inline-flex min-h-[44px] items-center gap-1 font-mono text-xs font-bold text-[var(--acid)] uppercase hover:underline"
+            className="inline-flex min-h-[44px] items-center gap-1 font-sans text-xs font-bold text-[var(--acid)] hover:underline"
           >
             <span>All</span>
             <ChevronRight aria-hidden="true" className="size-4" />
@@ -305,7 +284,7 @@ export function HomeClient({
         </div>
 
         <TonightSwipeStack
-          events={visibleFlyers.slice(0, 6)}
+          events={visibleEvents.slice(0, 6)}
           favoriteIds={favoriteIds}
           onToggleFavorite={handleToggleFavorite}
         />
@@ -315,14 +294,14 @@ export function HomeClient({
       <section className="border-t border-[var(--line)] py-7">
         <div className="mx-auto mb-4 flex max-w-7xl items-end justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div>
-            <p className="font-mono text-xs font-bold tracking-widest text-[var(--orange)] uppercase">
+            <p className="font-sans text-xs font-bold tracking-widest text-[var(--orange)]">
               FRI – SUN // IST
             </p>
             <h2 className="font-poster text-3xl text-[var(--fg)]">WEEKEND DROP</h2>
           </div>
           <Link
             href="/events?date=weekend"
-            className="inline-flex min-h-[44px] items-center gap-1 font-mono text-xs font-bold text-[var(--fg-muted)] uppercase hover:text-[var(--acid)]"
+            className="inline-flex min-h-[44px] items-center gap-1 font-sans text-xs font-bold text-[var(--fg-muted)] hover:text-[var(--acid)]"
           >
             <span>See all</span>
             <ChevronRight aria-hidden="true" className="size-4" />
@@ -349,7 +328,7 @@ export function HomeClient({
       <section className="border-t border-[var(--line)] py-6">
         <div className="mx-auto mb-3 flex max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <h2 className="font-poster text-2xl text-[var(--fg)] sm:text-3xl">PICK YOUR SOUND</h2>
-          <span className="font-mono text-xs text-[var(--fg-muted)] uppercase">Swipe →</span>
+          <span className="font-sans text-xs text-[var(--fg-muted)]">Swipe →</span>
         </div>
 
         <div className="rail-fade-wrap mx-auto max-w-7xl">
@@ -362,7 +341,7 @@ export function HomeClient({
                   href={`/events?genre=${encodeURIComponent(genre)}`}
                   onClick={() => triggerHaptic('tap')}
                   className={cn(
-                    'snap-rail-item flex min-h-[68px] min-w-[144px] flex-col justify-between rounded-[var(--radius-card)] border-2 border-[var(--ink)] p-3 shadow-[4px_4px_0_#000] transition-transform active:translate-y-[1px]',
+                    'snap-rail-item flex min-h-[68px] min-w-[144px] flex-col justify-between rounded-[var(--radius-card)] border-2 border-[var(--ink)] p-3 transition-transform active:translate-y-[1px]',
                     i % 2 === 0
                       ? 'bg-[var(--paper)] text-[var(--ink)]'
                       : 'bg-[var(--bg-elevated)] border-[var(--border-bright)] text-[var(--fg)]'
@@ -386,30 +365,20 @@ export function HomeClient({
         </div>
       </section>
 
-      {/* 6. Marquee Divider */}
-      <MarqueeTicker
-        tone="orange"
-        items={[
-          'VERIFIED MUMBAI ROOMS',
-          'VIP BOTTLE TABLES',
-          'PRIVATE ADDRESS LOCKED',
-          'ZERO SCALPERS',
-          'INSTANT QR DOOR PASS',
-        ]}
-      />
+
 
       {/* 7. Snap Rail: Mumbai Clubs */}
       <section className="py-7">
         <div className="mx-auto mb-4 flex max-w-7xl items-end justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div>
-            <p className="font-mono text-xs font-bold tracking-widest text-[var(--acid)] uppercase">
+            <p className="font-sans text-xs font-bold tracking-widest text-[var(--acid)]">
               CLUBS &amp; TABLES
             </p>
             <h2 className="font-poster text-3xl text-[var(--fg)]">VERIFIED ROOMS</h2>
           </div>
           <Link
             href="/clubs"
-            className="inline-flex min-h-[44px] items-center gap-1 font-mono text-xs font-bold text-[var(--fg-muted)] uppercase hover:text-[var(--orange)]"
+            className="inline-flex min-h-[44px] items-center gap-1 font-sans text-xs font-bold text-[var(--fg-muted)] hover:text-[var(--orange)]"
           >
             <span>All clubs</span>
             <ChevronRight aria-hidden="true" className="size-4" />
@@ -439,7 +408,7 @@ export function HomeClient({
           </div>
           <Link
             href="/events?category=house_party"
-            className="inline-flex min-h-[44px] items-center gap-1 font-mono text-xs font-bold text-[var(--acid)] uppercase hover:underline"
+            className="inline-flex min-h-[44px] items-center gap-1 font-sans text-xs font-bold text-[var(--acid)] hover:underline"
           >
             <span>View all</span>
             <ChevronRight aria-hidden="true" className="size-4" />
@@ -467,7 +436,7 @@ export function HomeClient({
         <section className="border-t border-[var(--line)] py-7">
           <div className="mx-auto mb-4 flex max-w-7xl items-end justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div>
-              <p className="font-mono text-xs font-bold tracking-widest text-[var(--orange)] uppercase">
+              <p className="font-sans text-xs font-bold tracking-widest text-[var(--orange)]">
                 FOLLOW FOR DROPS
               </p>
               <h2 className="font-poster text-3xl text-[var(--fg)]">MUMBAI HOSTS</h2>
@@ -479,7 +448,7 @@ export function HomeClient({
               {hosts.map((host) => (
                 <div
                   key={host.id}
-                  className="snap-rail-item flex w-[256px] flex-col justify-between gap-3 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4 shadow-[5px_5px_0_#000]"
+                  className="snap-rail-item flex w-[256px] flex-col justify-between gap-3 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] p-4"
                 >
                   <div className="flex items-center gap-3">
                     <Avatar src={host.avatar} name={host.display_name} size="md" />
@@ -498,7 +467,7 @@ export function HomeClient({
                     disabled={followBusy === host.id}
                     onClick={() => handleToggleFollow(host.id)}
                     className={cn(
-                      'inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[var(--radius-card)] border-2 text-xs font-bold uppercase transition-colors',
+                      'inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[var(--radius-card)] border-2 text-xs font-bold transition-colors',
                       host.is_following
                         ? 'border-[var(--acid)] bg-[var(--acid)]/15 text-[var(--acid)]'
                         : 'border-[var(--ink)] bg-[var(--paper)] text-[var(--ink)] hover:bg-[var(--acid)]'
@@ -527,15 +496,15 @@ export function HomeClient({
       <section className="mx-auto max-w-7xl border-t border-[var(--line)] px-4 py-8 sm:px-6 lg:px-8">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="font-mono text-xs font-bold tracking-widest text-[var(--acid)] uppercase">
+            <p className="font-sans text-xs font-bold tracking-widest text-[var(--acid)]">
               WALL POSTERS // {selectedHood.toUpperCase()}
             </p>
-            <h2 className="font-poster text-3xl text-[var(--fg)] sm:text-4xl">ALL FLYERS</h2>
+            <h2 className="font-poster text-3xl text-[var(--fg)] sm:text-4xl">All events</h2>
           </div>
 
           <Link
             href="/events"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] px-4 font-mono text-xs font-bold text-[var(--fg)] uppercase hover:border-[var(--orange)]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] px-4 font-sans text-xs font-bold text-[var(--fg)] hover:border-[var(--orange)]"
           >
             <SlidersHorizontal aria-hidden="true" className="size-4 text-[var(--orange)]" />
             <span>Filter Full Calendar</span>
@@ -543,7 +512,7 @@ export function HomeClient({
         </div>
 
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleFlyers.map((event, idx) => (
+          {visibleEvents.map((event, idx) => (
             <EventCard
               key={event.id}
               event={event}
@@ -558,7 +527,7 @@ export function HomeClient({
           <Link
             href="/events"
             onClick={() => triggerHaptic('tap')}
-            className="inline-flex min-h-[50px] w-full max-w-sm items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--acid)] px-6 text-base font-extrabold text-[var(--ink)] uppercase shadow-[5px_5px_0_#000]"
+            className="inline-flex min-h-[50px] w-full max-w-sm items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--acid)] px-6 text-base font-extrabold text-[var(--ink)]"
           >
             <Sparkles aria-hidden="true" className="size-4" />
             <span>Open Full Discover Feed</span>
@@ -591,7 +560,7 @@ export function HomeClient({
                   className={cn(
                     'flex min-h-[48px] items-center justify-between rounded-[var(--radius-card)] border px-3 text-left text-sm font-bold',
                     active
-                      ? 'border-[var(--ink)] bg-[var(--orange)] text-[var(--ink)] shadow-[3px_3px_0_#000]'
+                      ? 'border-[var(--ink)] bg-[var(--orange)] text-[var(--ink)]'
                       : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg)]'
                   )}
                 >

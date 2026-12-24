@@ -23,10 +23,7 @@ npm run dev
 
 Open [http://127.0.0.1:3100](http://127.0.0.1:3100).
 
-When `DATABASE_URL` is omitted (or `DEMO_MODE=true`), Afterhours boots automatically against local **PGlite** (`.data/local`) seeded from `db/schema.sql` and `db/seed.sql` with:
-- **6 Mumbai clubs**: Kitty Su Mumbai, Aer, Trilogy, Escobar, antiSOCIAL, Bonobo
-- **20 Mumbai events**: club nights, 8 house parties (including private invite/approval events), college fest, rooftop sundowner, pool party, music festival, and 3 past events
-- **85 profiles**: 50 attendees, 10 hosts, 15 promoters, 4 club owners, 4 door staff, 2 admins
+Development uses local PGlite when no PostgreSQL URL is configured and `DEMO_MODE` is not false. The first empty database is seeded with demo events and users. Production requires a configured database. Follow [the migration and storage guide](LAUNCH.md) before connecting a hosted database.
 
 ### Seeded Demo Personas
 
@@ -58,7 +55,7 @@ npm start          # Serve production build on port 3100
 ## Supabase & Razorpay Test Setup (Production / Staging)
 
 1. **Environment Variables**: Copy `.env.example` to `.env.local` and set `DEMO_MODE=false`.
-2. **PostgreSQL & RLS**: Run `db/schema.sql` in the Supabase SQL Editor (creates all 21 tables, indexes, and RLS policies). Set `DATABASE_URL` to your Supabase Pooler connection string with SSL enabled.
+2. **PostgreSQL & RLS**: Follow [LAUNCH.md](LAUNCH.md) for the base schema, migrations, and server access grants. Set `DATABASE_URL` to your Supabase Pooler connection string with SSL enabled.
 3. **Auth & Storage**:
    - Configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
    - Enable Email OTP / Magic Link and Google OAuth in Supabase Auth, adding `APP_URL/auth/callback` as an allowed redirect URL.

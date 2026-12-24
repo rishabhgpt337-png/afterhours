@@ -171,10 +171,12 @@ export function TicketsWalletClient({
   initialTickets,
   initialRequests,
   initialClaimToken = '',
+  demoMode,
 }: {
   initialTickets: WalletTicket[]
   initialRequests: WalletRequest[]
   initialClaimToken?: string
+  demoMode: boolean
 }) {
   const router = useRouter()
   const { toast } = useToast()
@@ -432,8 +434,8 @@ export function TicketsWalletClient({
       router.refresh()
       setRefundTicket(null)
       toast({
-        title: 'Refund processed',
-        description: `Refund of ${moneyAlways(data.refundPaise ?? 0)} initiated.`,
+        title: 'Demo refund recorded',
+        description: `${moneyAlways(data.refundPaise ?? 0)} simulated. See your receipt in Bookings.`,
         variant: 'success',
       })
     } catch (err) {
@@ -636,7 +638,7 @@ export function TicketsWalletClient({
                       <Send aria-hidden="true" className="size-3.5" />
                       <span>Transfer</span>
                     </button>
-                    {ticket.total_paise > 0 ? (
+                    {demoMode && ticket.total_paise > 0 ? (
                       <button
                         type="button"
                         onClick={() => setRefundTicket(ticket)}
@@ -806,7 +808,7 @@ export function TicketsWalletClient({
             href="/events"
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-4 text-sm font-extrabold text-[var(--ink)] uppercase shadow-[3px_3px_0_#000]"
           >
-            <span>Browse Flyers</span>
+            <span>Browse Events</span>
             <ArrowRight aria-hidden="true" className="size-4" />
           </Link>
         </div>
@@ -865,7 +867,7 @@ export function TicketsWalletClient({
                   href="/events"
                   className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-4 text-sm font-extrabold text-[var(--ink)] uppercase"
                 >
-                  Browse Mumbai Flyers
+                  Browse Mumbai Events
                 </Link>
               }
             />
@@ -1010,9 +1012,10 @@ export function TicketsWalletClient({
               ) : null}
 
               <Input
+                disabled={demoMode}
                 label="Recipient Username (optional)"
                 placeholder="@reyansh_k"
-                helper="Leave blank to generate a shareable token."
+                helper={demoMode ? "Use a transfer code in demo mode so the recipient can confirm their age." : "Leave blank to generate a shareable token."}
                 value={recipientUsername}
                 onChange={(e) => setRecipientUsername(e.target.value)}
               />
@@ -1077,9 +1080,9 @@ export function TicketsWalletClient({
       <Dialog open={Boolean(refundTicket)} onOpenChange={(open) => !open && setRefundTicket(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Request Refund</DialogTitle>
+            <DialogTitle>Simulate refund</DialogTitle>
             <DialogDescription>
-              All tickets on the same order are refunded together per event policy.
+              This demo refunds all tickets on the order according to event policy. No money moves.
             </DialogDescription>
           </DialogHeader>
 

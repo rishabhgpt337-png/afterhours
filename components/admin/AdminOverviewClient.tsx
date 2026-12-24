@@ -392,20 +392,7 @@ export function AdminOverviewClient({ data }: { data: AdminOverviewPayload }) {
                       {moneyAlways(pay.amount_paise)} · {pay.status}
                     </p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    loading={busyId === pay.id}
-                    onClick={() =>
-                      quickAction(
-                        pay.id,
-                        { action: 'payout-action', payoutId: pay.id, operation: 'approve' },
-                        `Approved ${pay.id}`
-                      )
-                    }
-                  >
-                    Release
-                  </Button>
+                  <Link href="/admin/finance" className="text-sm text-[#ff70b9]">Review</Link>
                 </div>
               ))
             )}

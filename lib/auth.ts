@@ -1,4 +1,5 @@
 import { createServerClient } from '@supabase/ssr'
+import { assurance, localAge, validPhone, verifiedEmail, yearsOld } from './age'
 import { cookies } from 'next/headers'
 import { database, demo, isDemoRuntime, one, type DB } from './db'
 import type { DemoPersona, Profile, UserRole } from './types'
@@ -86,6 +87,7 @@ export async function createSupabaseServerClient() {
   }
   const jar = await cookies()
   return createServerClient(url, key, {
+    cookieOptions:{path:'/',httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production'},
     cookies: {
       getAll: () => jar.getAll(),
       setAll: (items) => {
@@ -120,19 +122,16 @@ export async function syncSupabaseUserProfile(
   const displayName =
     (typeof meta.full_name === 'string' && meta.full_name) ||
     (typeof meta.name === 'string' && meta.name) ||
-    (user.phone ? `Guest ${user.phone.slice(-4)}` : null) ||
-    user.email?.split('@')[0] ||
+    
+    
     'Guest'
   const avatar =
     (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
     (typeof meta.picture === 'string' && meta.picture) ||
     null
-  const phone = user.phone || (typeof meta.phone === 'string' ? meta.phone : null) || null
-  const provider = typeof user.app_metadata?.provider === 'string' ? user.app_metadata.provider : ''
-  const isVerified = Boolean(
-    user.email_confirmed_at || user.phone_confirmed_at || provider === 'google'
-  )
-
+  const phone = null
+  const isVerified = verifiedEmail(user)
+  if(!isVerified)return null
   await db.query(
     `INSERT INTO profiles (id, display_name, avatar, phone, is_verified, verification_status)
      VALUES ($1, $2, $3, $4, $5, $6)
@@ -158,41 +157,29 @@ export async function syncSupabaseUserProfile(
   return (await one<Profile>(db, 'SELECT * FROM profiles WHERE id = $1', user.id)) ?? null
 }
 
-/** Resolve the currently active user profile (Supabase Auth session if present, else Demo cookie). */
-export async function getSessionUser(): Promise<Profile | null> {
-  const db = await database()
-  const { url, key } = supabaseConfig()
+export async function confirmedIdentity() {
+  if(demo)return null
+  const {url,key}=supabaseConfig()
+  if(!url||!key)return null
+  const client=await createSupabaseServerClient()
+  const {data:{user},error}=await client.auth.getUser()
+  if(error||!user||!verifiedEmail(user))return null
+  const db=await database()
+  return await one<Profile>(db,'SELECT * FROM profiles WHERE id=$1',user.id) ?? await syncSupabaseUserProfile(db,user)
+}
 
-  if (url && key) {
-    try {
-      const client = await createSupabaseServerClient()
-      const {
-        data: { user },
-        error,
-      } = await client.auth.getUser()
-      if (!error && user) {
-        return await syncSupabaseUserProfile(db, user)
-      }
-    } catch {
-      // Fall through to demo fallback when outside cookie request context
-    }
+export async function getSessionUser():Promise<Profile|null>{
+  const db=await database()
+  if(demo){
+    if(((await localAge(db))?.age_years??0)<18)return null
+    const id=process.env.NODE_TEST_CONTEXT?'demo-attendee':(await cookies()).get(DEMO_COOKIE_NAME)?.value||'demo-attendee'
+    if(!DEMO_PERSONAS.some(p=>p.id===id))return null
+    return await one<Profile>(db,'SELECT * FROM profiles WHERE id=$1 AND NOT suspended',id)??null
   }
-
-  if (demo || isDemoRuntime) {
-    let personaId = 'demo-attendee'
-    try {
-      const jar = await cookies()
-      const cookieVal = jar.get(DEMO_COOKIE_NAME)?.value?.trim()
-      if (cookieVal) personaId = cookieVal
-    } catch {
-      // Outside Next.js request context (e.g. CLI test)
-    }
-    const found = await one<Profile>(db, 'SELECT * FROM profiles WHERE id = $1', personaId)
-    if (found) return found
-    return (await one<Profile>(db, 'SELECT * FROM profiles WHERE id = $1', 'demo-attendee')) ?? null
-  }
-
-  return null
+  const user=await confirmedIdentity()
+  if(!user||user.suspended)return null
+  const a=await assurance(db,user.id)
+  return a&&validPhone(a.phone_e164)&&yearsOld(a.dob)>=18&&(a.band??0)>=18?user:null
 }
 
 /** Compatibility alias returning Profile | undefined. */

@@ -7,7 +7,7 @@ import { ArrowUpRight, Heart, Lock, MapPin, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { triggerHaptic } from '@/lib/haptics'
 import { EVENT_CATEGORY_LABELS, money, type EventCategory } from '@/lib/types'
-import { getPhotoFallback, StickerBadge, TapeStrip } from './FlyerPrimitives'
+import { getPhotoFallback, StickerBadge } from './FlyerPrimitives'
 
 export interface EventCardData {
   id: string
@@ -96,7 +96,7 @@ export function EventCard({
   const [favorited, setFavorited] = useState(isFavorited)
   const [imgError, setImgError] = useState(false)
 
-  const targetHref = href || `/events/${event.slug || event.id}`
+  const targetHref = href || `/events/${event.slug || event.id}?source=discovery`
   const pricePaise = event.min_price_paise ?? event.price_paise ?? event.price ?? 0
   const remaining = event.remaining_spots ?? event.remaining ?? null
   const isSoldOut = remaining !== null && remaining <= 0
@@ -139,17 +139,10 @@ export function EventCard({
         className
       )}
     >
-      {/* Masking tape strip holding the flyer */}
-      <TapeStrip
-        tilt={tilt === 'b' ? '2.5deg' : '-2.5deg'}
-        className="absolute -top-2.5 left-1/2 z-20 -translate-x-1/2"
-      />
-
-      {/* Cover media framed in black risograph ink border */}
       <Link
         href={targetHref}
         onClick={() => triggerHaptic('tap')}
-        className="relative block aspect-[16/10] w-full overflow-hidden rounded-[4px] border-2 border-[var(--ink)] bg-[var(--ink)]"
+        className="relative block aspect-[16/10] w-full overflow-hidden rounded-xl bg-[var(--ink)]"
       >
         <Image
           src={resolvedSrc}
@@ -219,7 +212,7 @@ export function EventCard({
         </div>
 
         {/* Bottom tear strip: Price & CTA */}
-        <div className="mt-1 flex items-center justify-between gap-2 border-t-2 border-dashed border-[var(--paper-line)] pt-2.5">
+        <div className="mt-1 flex items-center justify-between gap-2 border-t border-[var(--paper-line)] pt-2.5">
           <div className="flex items-baseline gap-2">
             <span className="num text-lg font-extrabold text-[var(--ink)]">
               {pricePaise === 0 ? 'FREE' : money(pricePaise)}
@@ -244,7 +237,7 @@ export function EventCard({
           <Link
             href={targetHref}
             onClick={() => triggerHaptic('tap')}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-3 text-xs font-extrabold tracking-wide text-[var(--ink)] uppercase shadow-[2px_2px_0_#0A0A0B] transition-transform active:translate-y-[1px]"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-[var(--radius-card)] bg-[var(--orange)] px-3 text-xs font-extrabold text-[var(--ink)] transition-transform active:translate-y-[1px]"
           >
             <span>{event.approval_required ? 'RSVP' : 'Book'}</span>
             <ArrowUpRight aria-hidden="true" className="size-4" />

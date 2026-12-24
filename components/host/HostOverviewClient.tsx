@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { getHostNavItems } from '@/lib/dashboard-nav'
 import {
   ArrowUpRight,
   CalendarDays,
@@ -60,19 +61,7 @@ export interface HostOverviewClientProps {
   pendingApprovals: Array<EventGuestOrderRow & { event_title: string; event_id: string }>
 }
 
-export function getHostNavItems(pendingCount = 0): DashboardNavItem[] {
-  return [
-    { href: '/host', label: 'Overview', icon: <CalendarDays className="size-4" strokeWidth={1.75} /> },
-    { href: '/host/events/new', label: 'Create Event', icon: <Plus className="size-4" strokeWidth={1.75} /> },
-    {
-      href: '/host/approvals',
-      label: 'Requests',
-      icon: <ClipboardCheck className="size-4" strokeWidth={1.75} />,
-      badgeCount: pendingCount,
-      badgeLabel: 'pending requests',
-    },
-  ]
-}
+export { getHostNavItems } from '@/lib/dashboard-nav'
 
 export function HostOverviewClient({
   user,
@@ -244,10 +233,11 @@ export function HostOverviewClient({
               <Button
                 variant={'recommended' in tier && tier.recommended ? 'primary' : 'outline'}
                 fullWidth
-                loading={subscribingTier === tier.id}
+                disabled={!demoMode}
+                  loading={subscribingTier === tier.id}
                 onClick={() => void handleSubscribe(tier.id)}
               >
-                {demoMode ? `Activate ${tier.name} (Demo)` : `Subscribe ${tier.price}/mo`}
+                {demoMode ? `Activate ${tier.name} (Demo)` : 'Subscriptions unavailable'}
               </Button>
             </div>
           ))}
@@ -268,7 +258,7 @@ export function HostOverviewClient({
         <Link href="/host/events/new">
           <Button variant="primary">
             <Plus aria-hidden="true" className="size-4" />
-            Create Flyer
+            Create event
           </Button>
         </Link>
       }
@@ -363,7 +353,7 @@ export function HostOverviewClient({
               description="Launch your first Mumbai house party or showcase with custom ticket tiers and QR entry."
               action={
                 <Link href="/host/events/new">
-                  <Button variant="primary">Create Flyer</Button>
+                  <Button variant="primary">Create event</Button>
                 </Link>
               }
             />

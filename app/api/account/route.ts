@@ -1,4 +1,4 @@
-import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { cookies } from 'next/headers'
 import { z } from 'zod'
 import {
@@ -7,12 +7,10 @@ import {
   DEMO_PERSONAS,
   getSessionUser,
   requireUser,
-  supabaseConfig,
-  syncSupabaseUserProfile,
 } from '@/lib/auth'
 import { database, demo, one } from '@/lib/db'
 import { AppError, audit } from '@/lib/payments'
-import { originCheck, requestOrigin } from '@/lib/utils'
+import { originCheck } from '@/lib/utils'
 import type { Profile } from '@/lib/types'
 
 const idSchema = z.string().trim().min(1).max(120)
@@ -171,8 +169,9 @@ export async function POST(req: Request) {
       throw new AppError('Missing account action.', 400)
     }
 
+    await requireUser()
     // Demo persona switching / one-click demo login
-    if (action === 'switch-demo-role' || action === 'demo-login') {
+    if (action === 'switch-demo-role') {
       if (!demo) {
         throw new AppError('Demo persona switching is disabled in production mode.', 403)
       }
@@ -207,379 +206,14 @@ export async function POST(req: Request) {
       return Response.json({ ok: true, demo: true, persona, user: profile })
     }
 
-    // Supabase Auth + Demo Phone/Email/Google Verification actions
-    if (
-      ['email', 'otp', 'phone', 'phone-otp', 'google', 'google-demo', 'logout'].includes(action)
-    ) {
-      const { url: sbUrl, key: sbKey } = supabaseConfig()
-      const hasSupabase = Boolean(sbUrl && sbKey)
-      const origin = requestOrigin(req)
-      const nextParam =
-        typeof rawBody.next === 'string' && rawBody.next.startsWith('/') && !rawBody.next.startsWith('//')
-          ? rawBody.next
-          : ''
-      const callbackUrl = new URL('/auth/callback', origin)
-      if (nextParam) callbackUrl.searchParams.set('next', nextParam)
-
-      const normalizePhone = (raw: string): string => {
-        const cleaned = raw.replace(/[\s()-]/g, '')
-        if (/^[6-9]\d{9}$/.test(cleaned)) return `+91${cleaned}`
-        if (/^0[6-9]\d{9}$/.test(cleaned)) return `+91${cleaned.slice(1)}`
-        if (/^91[6-9]\d{9}$/.test(cleaned)) return `+${cleaned}`
-        if (/^\+[1-9]\d{7,14}$/.test(cleaned)) return cleaned
-        throw new AppError('Enter a valid 10-digit Indian mobile number or E.164 number.', 400)
-      }
-
-      const otpSecret =
-        process.env.TICKET_SECRET || process.env.AUTH_SECRET || 'afterhours-demo-otp-secret'
-      const signOtpCookie = (target: string, code: string, expMs: number) => {
-        const payload = `${target}|${code}|${expMs}`
-        const sig = createHmac('sha256', otpSecret).update(payload).digest('hex')
-        return `${payload}|${sig}`
-      }
-      const verifyOtpCookie = (cookieVal: string | undefined, target: string, code: string) => {
-        if (!cookieVal) return false
-        const parts = cookieVal.split('|')
-        if (parts.length !== 4) return false
-        const [cTarget, cCode, cExpStr, cSig] = parts
-        const expMs = Number(cExpStr)
-        if (!Number.isFinite(expMs) || Date.now() > expMs) return false
-        if (cTarget !== target) return false
-        const expectedSig = createHmac('sha256', otpSecret)
-          .update(`${cTarget}|${cCode}|${cExpStr}`)
-          .digest('hex')
-        const a = Buffer.from(cSig, 'hex')
-        const b = Buffer.from(expectedSig, 'hex')
-        if (a.length !== b.length || !timingSafeEqual(a, b)) return false
-        const ca = Buffer.from(cCode)
-        const cb = Buffer.from(code)
-        return ca.length === cb.length && timingSafeEqual(ca, cb)
-      }
-
-      if (action === 'logout') {
-        if (hasSupabase) {
-          try {
-            const client = await createSupabaseServerClient()
-            await client.auth.signOut()
-          } catch {
-            // ignore
-          }
-        }
-        const jar = await cookies()
-        jar.delete(DEMO_COOKIE_NAME)
-        return Response.json({ ok: true, demo })
-      }
-
-      if (action === 'google') {
-        if (hasSupabase) {
-          const client = await createSupabaseServerClient()
-          const { data, error } = await client.auth.signInWithOAuth({
-            provider: 'google',
-            options: {
-              redirectTo: callbackUrl.href,
-              queryParams: { access_type: 'offline', prompt: 'consent' },
-            },
-          })
-          if (error) throw new AppError(error.message, 400)
-          return Response.json({ ok: true, url: data.url })
-        }
-        if (!demo) {
-          throw new AppError('Configure Supabase Google OAuth credentials to sign in.', 503)
-        }
-        return Response.json({
-          ok: true,
-          demoGoogleAvailable: true,
-          message: 'Select or enter a Google account for Demo Mode verification.',
-        })
-      }
-
-      if (action === 'google-demo') {
-        if (!demo) {
-          throw new AppError('Demo Google verification is disabled in production mode.', 403)
-        }
-        const googleSchema = z.object({
-          email: z.string().trim().email('Enter a valid Gmail / Google email.'),
-          name: z.string().trim().min(2).max(60).optional(),
-        })
-        const { email: gEmail, name: gName } = googleSchema.parse(rawBody)
-        const db = await database()
-        const safeHandle = gEmail
-          .split('@')[0]
-          .toLowerCase()
-          .replace(/[^a-z0-9_]/g, '_')
-          .slice(0, 24)
-        const profileId = `google-demo-${safeHandle || 'guest'}`
-        const displayName = gName || gEmail.split('@')[0]
-
-        await db.query(
-          `INSERT INTO profiles (id, role, username, display_name, is_verified, verification_status)
-           VALUES ($1, 'attendee', $2, $3, true, 'verified')
-           ON CONFLICT (id) DO UPDATE SET
-             display_name = EXCLUDED.display_name,
-             is_verified = true,
-             verification_status = 'verified'`,
-          [profileId, `${safeHandle}_${profileId.slice(-4)}`.slice(0, 28), displayName]
-        )
-        const profile = await one<Profile>(db, 'SELECT * FROM profiles WHERE id = $1', profileId)
-        const jar = await cookies()
-        jar.set(DEMO_COOKIE_NAME, profileId, {
-          path: '/',
-          maxAge: 60 * 60 * 24 * 7,
-          sameSite: 'lax',
-          httpOnly: false,
-        })
-        return Response.json({ ok: true, demo: true, verified: true, user: profile })
-      }
-
-      if (action === 'phone') {
-        const rawPhone = typeof rawBody.phone === 'string' ? rawBody.phone.trim() : ''
-        const e164Phone = normalizePhone(rawPhone)
-
-        if (hasSupabase && !demo) {
-          const jar = await cookies()
-          jar.delete('ah_demo_otp')
-          const client = await createSupabaseServerClient()
-          const { error } = await client.auth.signInWithOtp({ phone: e164Phone })
-          if (error) throw new AppError(error.message, 400)
-          return Response.json({
-            ok: true,
-            phone: e164Phone,
-            message: `6-digit SMS code sent to ${e164Phone}.`,
-          })
-        }
-
-        if (hasSupabase && demo) {
-          // Try live Supabase SMS first if configured; fall back to signed demo OTP if SMS provider is unset
-          try {
-            const client = await createSupabaseServerClient()
-            const { error } = await client.auth.signInWithOtp({ phone: e164Phone })
-            if (!error) {
-              const jar = await cookies()
-              jar.delete('ah_demo_otp')
-              return Response.json({
-                ok: true,
-                phone: e164Phone,
-                message: `6-digit SMS code sent to ${e164Phone}.`,
-              })
-            }
-          } catch {
-            // Fall back to demo OTP below
-          }
-        }
-
-        if (!demo) {
-          throw new AppError('Configure Supabase Phone SMS Auth to verify mobile numbers.', 503)
-        }
-
-        const code = String(randomInt(100000, 999999))
-        const jar = await cookies()
-        jar.set('ah_demo_otp', signOtpCookie(e164Phone, code, Date.now() + 10 * 60_000), {
-          path: '/',
-          maxAge: 600,
-          httpOnly: true,
-          sameSite: 'lax',
-        })
-        return Response.json({
-          ok: true,
-          demo: true,
-          phone: e164Phone,
-          demoOtp: code,
-          message: `Demo SMS code for ${e164Phone}: ${code}`,
-        })
-      }
-
-      if (action === 'phone-otp') {
-        const rawPhone = typeof rawBody.phone === 'string' ? rawBody.phone.trim() : ''
-        const e164Phone = normalizePhone(rawPhone)
-        const otpToken = z
-          .string()
-          .trim()
-          .regex(/^\d{6,8}$/, 'Enter the 6-digit SMS verification code.')
-          .parse(rawBody.token)
-
-        const jar = await cookies()
-        const demoCookie = jar.get('ah_demo_otp')?.value
-
-        if (hasSupabase && (!demo || !demoCookie)) {
-          jar.delete('ah_demo_otp')
-          const client = await createSupabaseServerClient()
-          const { data, error } = await client.auth.verifyOtp({
-            phone: e164Phone,
-            token: otpToken,
-            type: 'sms',
-          })
-          if (error) throw new AppError(error.message, 400)
-          if (data?.user) {
-            const db = await database()
-            await syncSupabaseUserProfile(db, data.user)
-          }
-          return Response.json({ ok: true, verified: true, phone: e164Phone })
-        }
-
-        if (!demo) {
-          throw new AppError('Phone OTP verification requires live SMS configuration.', 503)
-        }
-
-        if (!verifyOtpCookie(demoCookie, e164Phone, otpToken)) {
-          throw new AppError('Invalid or expired 6-digit SMS code.', 400)
-        }
-        jar.delete('ah_demo_otp')
-
-        const db = await database()
-        const existing = await one<Profile>(db, 'SELECT * FROM profiles WHERE phone = $1 LIMIT 1', e164Phone)
-        let targetId = existing?.id
-        if (targetId) {
-          await db.query(
-            `UPDATE profiles
-             SET is_verified = true, verification_status = 'verified'
-             WHERE id = $1`,
-            [targetId]
-          )
-        } else {
-          const digits = e164Phone.replace(/\D/g, '')
-          targetId = `phone-${digits}`
-          await db.query(
-            `INSERT INTO profiles (id, role, username, display_name, phone, is_verified, verification_status)
-             VALUES ($1, 'attendee', $2, $3, $4, true, 'verified')
-             ON CONFLICT (id) DO UPDATE SET
-               phone = EXCLUDED.phone,
-               is_verified = true,
-               verification_status = 'verified'`,
-            [targetId, `bom_${digits.slice(-6)}`, `Mumbai Guest ${digits.slice(-4)}`, e164Phone]
-          )
-        }
-
-        const profile = await one<Profile>(db, 'SELECT * FROM profiles WHERE id = $1', targetId)
-        jar.set(DEMO_COOKIE_NAME, targetId, {
-          path: '/',
-          maxAge: 60 * 60 * 24 * 7,
-          sameSite: 'lax',
-          httpOnly: false,
-        })
-        return Response.json({ ok: true, demo: true, verified: true, phone: e164Phone, user: profile })
-      }
-
-      const parsedAuth = z
-        .object({
-          email: z.email('Enter a valid email address.'),
-          token: z.string().optional(),
-        })
-        .parse(rawBody)
-
-      if (action === 'email') {
-        if (hasSupabase && !demo) {
-          const jar = await cookies()
-          jar.delete('ah_demo_otp')
-          const client = await createSupabaseServerClient()
-          const { error } = await client.auth.signInWithOtp({
-            email: parsedAuth.email,
-            options: { emailRedirectTo: callbackUrl.href },
-          })
-          if (error) throw new AppError(error.message, 400)
-          return Response.json({
-            ok: true,
-            message: 'Check your email for the 6-digit code or magic link.',
-          })
-        }
-
-        if (hasSupabase && demo) {
-          try {
-            const client = await createSupabaseServerClient()
-            const { error } = await client.auth.signInWithOtp({
-              email: parsedAuth.email,
-              options: { emailRedirectTo: callbackUrl.href },
-            })
-            if (!error) {
-              const jar = await cookies()
-              jar.delete('ah_demo_otp')
-              return Response.json({
-                ok: true,
-                message: 'Check your email for the 6-digit code or magic link.',
-              })
-            }
-          } catch {
-            // Fall back to demo OTP
-          }
-        }
-
-        if (!demo) {
-          throw new AppError('Configure Supabase Auth environment variables to sign in.', 503)
-        }
-
-        const code = String(randomInt(100000, 999999))
-        const jar = await cookies()
-        jar.set('ah_demo_otp', signOtpCookie(parsedAuth.email.toLowerCase(), code, Date.now() + 10 * 60_000), {
-          path: '/',
-          maxAge: 600,
-          httpOnly: true,
-          sameSite: 'lax',
-        })
-        return Response.json({
-          ok: true,
-          demo: true,
-          demoOtp: code,
-          message: `Demo verification code for ${parsedAuth.email}: ${code}`,
-        })
-      }
-
-      const otpToken = z
-        .string()
-        .trim()
-        .regex(/^\d{6,8}$/, 'Enter the 6-digit verification code.')
-        .parse(parsedAuth.token)
-      const jar = await cookies()
-      const demoCookie = jar.get('ah_demo_otp')?.value
-
-      if (hasSupabase && (!demo || !demoCookie)) {
-        jar.delete('ah_demo_otp')
-        const client = await createSupabaseServerClient()
-        const { data, error } = await client.auth.verifyOtp({
-          email: parsedAuth.email,
-          token: otpToken,
-          type: 'email',
-        })
-        if (error) throw new AppError(error.message, 400)
-        if (data?.user) {
-          const db = await database()
-          await syncSupabaseUserProfile(db, data.user)
-        }
-        return Response.json({ ok: true, verified: true })
-      }
-
-      if (!demo) {
-        throw new AppError('Configure Supabase Auth environment variables to verify OTP.', 503)
-      }
-
-      if (!verifyOtpCookie(demoCookie, parsedAuth.email.toLowerCase(), otpToken)) {
-        throw new AppError('Invalid or expired 6-digit email code.', 400)
-      }
-      jar.delete('ah_demo_otp')
-
-      const db = await database()
-      const handle = parsedAuth.email
-        .split('@')[0]
-        .toLowerCase()
-        .replace(/[^a-z0-9_]/g, '_')
-        .slice(0, 22)
-      const profileId = `email-${handle || 'guest'}`
-      await db.query(
-        `INSERT INTO profiles (id, role, username, display_name, is_verified, verification_status)
-         VALUES ($1, 'attendee', $2, $3, true, 'verified')
-         ON CONFLICT (id) DO UPDATE SET
-           is_verified = true,
-           verification_status = 'verified'`,
-        [profileId, `${handle || 'guest'}_${profileId.slice(-4)}`.slice(0, 28), parsedAuth.email.split('@')[0]]
-      )
-      const profile = await one<Profile>(db, 'SELECT * FROM profiles WHERE id = $1', profileId)
-      jar.set(DEMO_COOKIE_NAME, profileId, {
-        path: '/',
-        maxAge: 60 * 60 * 24 * 7,
-        sameSite: 'lax',
-        httpOnly: false,
-      })
-      return Response.json({ ok: true, demo: true, verified: true, user: profile })
+    if(action==='logout'){
+      const jar=await cookies()
+      if(!demo)await (await createSupabaseServerClient()).auth.signOut()
+      if(demo)await (await database()).query('DELETE FROM local_login WHERE token=$1',[jar.get('d2n_local_session')?.value])
+      jar.delete('d2n_local_session')
+      jar.delete(DEMO_COOKIE_NAME)
+      return Response.json({ok:true})
     }
-
     // Authenticated mutations
     const user = await requireUser()
     await enforceRateLimit(user.id)
@@ -606,16 +240,15 @@ export async function POST(req: Request) {
           `UPDATE profiles
            SET display_name = $1,
                username = $2,
-               phone = $3,
-               city = $4,
-               bio = $5,
-               instagram = $6,
-               avatar = $7
-           WHERE id = $8
+
+               city = $3,
+               bio = $4,
+               instagram = $5,
+               avatar = $6
+           WHERE id = $7
            RETURNING *`,
           data.display_name,
           normalizedUsername,
-          data.phone || null,
           data.city,
           data.bio,
           data.instagram,

@@ -362,10 +362,10 @@ export function EventsExplorer({
         <div className="flex items-end justify-between gap-3">
           <div>
             <StickerBadge tone="acid" tilt="-1deg" className="mb-1.5">
-              MUMBAI SCHEDULE
+              Mumbai
             </StickerBadge>
             <h1 className="font-poster text-4xl text-[var(--fg)] sm:text-5xl">
-              DISCOVER FLYERS
+              Explore events
             </h1>
           </div>
         </div>
@@ -383,7 +383,7 @@ export function EventsExplorer({
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search DJs, Bandra, Kitty Su, techno..."
               aria-label="Search Mumbai events"
-              className="min-h-[48px] w-full rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] pr-10 pl-10 text-base text-[var(--fg)] placeholder:text-[var(--fg-muted)]/60 focus:border-[var(--orange)]"
+              className="min-h-[48px] w-full rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] pr-10 pl-10 text-base text-[var(--fg)] placeholder:text-[var(--fg-muted)]/60 focus:border-[var(--orange)]"
             />
             {searchInput ? (
               <button
@@ -411,9 +411,9 @@ export function EventsExplorer({
                   type="button"
                   onClick={() => applyFilters({ date: d, from: '', to: '' })}
                   className={cn(
-                    'min-h-[44px] shrink-0 rounded-[var(--radius-card)] border-2 px-3.5 font-mono text-xs font-bold uppercase transition-colors',
+                    'min-h-[44px] shrink-0 rounded-[var(--radius-card)] border px-3.5 font-sans text-xs font-bold transition-colors',
                     active
-                      ? 'border-[var(--ink)] bg-[var(--orange)] text-[var(--ink)] shadow-[3px_3px_0_#000]'
+                      ? 'border-[var(--ink)] bg-[var(--orange)] text-[var(--ink)]'
                       : 'border-[var(--border-bright)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:text-[var(--fg)]'
                   )}
                 >
@@ -432,11 +432,11 @@ export function EventsExplorer({
             <span className="num rounded-[4px] bg-[var(--acid)] px-2 py-0.5 text-xs font-extrabold text-[var(--ink)]">
               {total}
             </span>
-            <span className="font-mono text-xs font-bold tracking-wide text-[var(--fg)] uppercase">
-              {total === 1 ? 'Flyer' : 'Flyers'}
+            <span className="font-sans text-xs font-bold tracking-wide text-[var(--fg)]">
+              {total === 1 ? 'Event' : 'Events'}
             </span>
             {isFetching && !isFetchingNextPage ? (
-              <span className="font-mono text-[11px] text-[var(--orange)] uppercase">
+              <span className="font-sans text-[11px] text-[var(--orange)]">
                 Updating...
               </span>
             ) : null}
@@ -447,7 +447,7 @@ export function EventsExplorer({
               <button
                 type="button"
                 onClick={() => triggerHaptic('tap')}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--paper)] px-3.5 font-mono text-xs font-extrabold text-[var(--ink)] uppercase shadow-[3px_3px_0_#FF5B1F]"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-card)] border border-[var(--ink)] bg-[var(--paper)] px-3.5 font-sans text-xs font-extrabold text-[var(--ink)]"
               >
                 <SlidersHorizontal aria-hidden="true" className="size-4" />
                 <span>Filter</span>
@@ -461,7 +461,7 @@ export function EventsExplorer({
 
             <SheetContent side="bottom">
               <SheetHeader>
-                <SheetTitle>Filter Flyers</SheetTitle>
+                <SheetTitle>Filter Events</SheetTitle>
                 <SheetDescription>
                   Dial in hood, day, budget, genre, and room type.
                 </SheetDescription>
@@ -470,7 +470,7 @@ export function EventsExplorer({
               <div className="grid max-h-[60dvh] gap-5 overflow-y-auto pr-1">
                 {/* Area */}
                 <div className="space-y-2">
-                  <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                  <p className="font-sans text-xs font-bold text-[var(--fg-muted)]">
                     Mumbai Hood
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -497,7 +497,7 @@ export function EventsExplorer({
 
                 {/* Day */}
                 <div className="space-y-2">
-                  <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                  <p className="font-sans text-xs font-bold text-[var(--fg-muted)]">
                     When
                   </p>
                   <div className="grid grid-cols-3 gap-2">
@@ -507,7 +507,7 @@ export function EventsExplorer({
                         type="button"
                         onClick={() => applyFilters({ date: opt.value })}
                         className={cn(
-                          'min-h-[44px] rounded-[var(--radius-card)] border px-2 text-xs font-bold uppercase',
+                          'min-h-[44px] rounded-[var(--radius-card)] border px-2 text-xs font-bold',
                           filters.date === opt.value
                             ? 'border-[var(--ink)] bg-[var(--orange)] text-[var(--ink)]'
                             : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg)]'
@@ -537,7 +537,7 @@ export function EventsExplorer({
 
                 {/* Price */}
                 <div className="space-y-2">
-                  <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                  <p className="font-sans text-xs font-bold text-[var(--fg-muted)]">
                     Budget
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -561,7 +561,7 @@ export function EventsExplorer({
 
                 {/* Genre */}
                 <div className="space-y-2">
-                  <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                  <p className="font-sans text-xs font-bold text-[var(--fg-muted)]">
                     Sound / Genre
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -585,7 +585,7 @@ export function EventsExplorer({
 
                 {/* Category */}
                 <div className="space-y-2">
-                  <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                  <p className="font-sans text-xs font-bold text-[var(--fg-muted)]">
                     Format
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -622,7 +622,7 @@ export function EventsExplorer({
                 {/* Age + Sort */}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                    <p className="font-sans text-xs font-bold text-[var(--fg-muted)]">
                       Age Gate
                     </p>
                     <div className="flex gap-2">
@@ -632,7 +632,7 @@ export function EventsExplorer({
                           type="button"
                           onClick={() => applyFilters({ age: opt.value })}
                           className={cn(
-                            'min-h-[44px] flex-1 rounded-[var(--radius-card)] border px-2 text-xs font-bold uppercase',
+                            'min-h-[44px] flex-1 rounded-[var(--radius-card)] border px-2 text-xs font-bold',
                             filters.age === opt.value
                               ? 'border-[var(--ink)] bg-[var(--orange)] text-[var(--ink)]'
                               : 'border-[var(--border-bright)] bg-[var(--bg)] text-[var(--fg)]'
@@ -645,7 +645,7 @@ export function EventsExplorer({
                   </div>
 
                   <div className="space-y-2">
-                    <p className="font-mono text-xs font-bold text-[var(--fg-muted)] uppercase">
+                    <p className="font-sans text-xs font-bold text-[var(--fg-muted)]">
                       Sort By
                     </p>
                     <div className="grid grid-cols-2 gap-2">
@@ -681,7 +681,7 @@ export function EventsExplorer({
                     setSheetOpen(false)
                   }}
                 >
-                  Show {total} {total === 1 ? 'Flyer' : 'Flyers'}
+                  Show {total} {total === 1 ? 'Event' : 'Events'}
                 </Button>
               </div>
             </SheetContent>
@@ -697,7 +697,7 @@ export function EventsExplorer({
                 type="button"
                 onClick={chip.onRemove}
                 aria-label={`Remove ${chip.label} filter`}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--acid)] bg-[var(--acid)]/15 px-3 font-mono text-xs font-bold text-[var(--acid)]"
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--acid)] bg-[var(--acid)]/15 px-3 font-sans text-xs font-bold text-[var(--acid)]"
               >
                 <span>{chip.label}</span>
                 <X aria-hidden="true" className="size-3.5" />
@@ -706,7 +706,7 @@ export function EventsExplorer({
             <button
               type="button"
               onClick={resetAllFilters}
-              className="min-h-[36px] shrink-0 px-2 font-mono text-xs font-bold text-[var(--fg-muted)] underline"
+              className="min-h-[36px] shrink-0 px-2 font-sans text-xs font-bold text-[var(--fg-muted)] underline"
             >
               Reset
             </button>
@@ -751,11 +751,11 @@ export function EventsExplorer({
                   className="w-full max-w-xs"
                 >
                   <Sparkles aria-hidden="true" className="size-4" />
-                  <span>Load More Flyers ({total - events.length} left)</span>
+                  <span>Load More Events ({total - events.length} left)</span>
                 </Button>
               ) : (
-                <p className="font-mono text-xs text-[var(--fg-muted)] uppercase">
-                  End of Mumbai flyers // {events.length} shown
+                <p className="font-sans text-xs text-[var(--fg-muted)]">
+                  End of Mumbai events // {events.length} shown
                 </p>
               )}
             </div>
@@ -763,7 +763,7 @@ export function EventsExplorer({
         ) : (
           <EmptyState
             icon={<Calendar className="size-5" />}
-            title="No flyers match these filters"
+            title="No events match these filters"
             description="Clear one of your active tags or switch back to All Mumbai."
             action={
               <Button variant="primary" onClick={resetAllFilters}>

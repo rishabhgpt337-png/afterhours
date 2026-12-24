@@ -7,7 +7,8 @@ export interface SiteFooterProps {
 }
 
 const EXPLORE_LINKS = [
-  { href: '/events', label: 'All Flyers' },
+  { href: '/', label: 'Reels' },
+  { href: '/events', label: 'All Events' },
   { href: '/clubs', label: 'Mumbai Clubs' },
   { href: '/events?category=house_party', label: 'House Parties' },
   { href: '/promoter', label: 'Promoter Desk' },

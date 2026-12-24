@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { normalizeSource } from '@/lib/checkout-source'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
   Armchair,
   ArrowLeft,
@@ -118,6 +119,8 @@ export function EventDetailClient({
   isSignedIn,
 }: EventDetailClientProps) {
   const router = useRouter()
+  const source = normalizeSource(useSearchParams().get('source'))
+  const attribution = source === 'unknown' ? '' : '&source=' + source
   const { toast } = useToast()
 
   const fallbackImg = getPhotoFallback(event.id || event.title)
@@ -346,6 +349,7 @@ export function EventDetailClient({
       qty: String(quantity),
     })
     if (inviteCode.trim()) qs.set('invite', inviteCode.trim().toUpperCase())
+    if (source !== 'unknown') qs.set('source', source)
     router.push(`/events/${event.slug}/checkout?${qs.toString()}`)
   }
 
@@ -446,11 +450,11 @@ export function EventDetailClient({
 
               {/* Bottom sticker tags */}
               <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-1.5">
-                <StickerBadge tone="acid" tilt="-1.5deg">
+                <StickerBadge tone="acid" tilt="0deg">
                   {EVENT_CATEGORY_LABELS[event.category]}
                 </StickerBadge>
                 {event.is_private ? (
-                  <StickerBadge tone="orange" tilt="1.5deg">
+                  <StickerBadge tone="orange" tilt="0deg">
                     <Lock aria-hidden="true" className="size-3" />
                     Private Area Only
                   </StickerBadge>
@@ -846,7 +850,7 @@ export function EventDetailClient({
                       </div>
 
                       <Link
-                        href={`/events/${event.slug}/checkout?vipTable=${encodeURIComponent(table.id)}`}
+                        href={`/events/${event.slug}/checkout?vipTable=${encodeURIComponent(table.id)}${attribution}`}
                         aria-disabled={table.remaining_slots <= 0 || isEventPast}
                         className={cn(
                           'inline-flex min-h-[46px] items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--ink)] px-4 text-sm font-extrabold uppercase transition-colors',
@@ -1024,7 +1028,7 @@ export function EventDetailClient({
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-[var(--acid)]">Guestlist approved!</span>
                     <Link
-                      href={`/events/${event.slug}/checkout?orderId=${encodeURIComponent(viewerOrder.id)}`}
+                      href={`/events/${event.slug}/checkout?orderId=${encodeURIComponent(viewerOrder.id)}${attribution}`}
                       className="font-bold text-[var(--fg)] underline"
                     >
                       Pay now

@@ -37,6 +37,7 @@ interface CachedTicket {
 interface PendingScan {
   qrToken: string
   eventId: string
+  photoIdChecked: boolean
   scannedAt: string
 }
 
@@ -226,6 +227,7 @@ export function QrScannerPanel({
     async (rawToken: string) => {
       const token = rawToken.trim()
       if (!token) return
+      if (!window.confirm('Check the guest’s original photo ID now. Does the photo match, and is the guest at least 18 and old enough for this event? Cancel if unsure. Do not photograph or copy ID.'))return
       setSubmitting(true)
 
       const pushFeed = (item: ScanFeedItem) =>
@@ -271,7 +273,7 @@ export function QrScannerPanel({
         const updatedCache = cachedTickets.map((t) =>
           t.id === match.id ? { ...t, status: 'checked_in', checked_in_at: nowIso } : t
         )
-        const nextQueue = [...pendingQueue, { qrToken: token, eventId, scannedAt: nowIso }]
+        const nextQueue = [...pendingQueue, { qrToken: token, eventId, photoIdChecked:true, scannedAt: nowIso }]
         setCachedTickets(updatedCache)
         setPendingQueue(nextQueue)
         setCheckedInCount((c) => c + 1)
@@ -282,9 +284,9 @@ export function QrScannerPanel({
         pushFeed({
           id: `${Date.now()}`,
           qrToken: token,
-          valid: true,
-          code: 'checked_in',
-          message: 'ADMITTED (Offline queued)',
+          valid: false,
+          code: 'pending',
+          message: 'Pending sync · verify online before entry',
           attendeeName: match.attendee_name,
           tierName: match.tier_name,
           timestamp: formatISTTime(nowIso),
@@ -299,7 +301,7 @@ export function QrScannerPanel({
         const res = await fetch('/api/checkin', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ qrToken: token, eventId }),
+          body: JSON.stringify({ qrToken: token, eventId, photoIdChecked:true }),
         })
         const data = (await res.json()) as {
           error?: string

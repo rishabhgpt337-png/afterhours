@@ -2,12 +2,14 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { AuthError, requireUser } from '@/lib/auth'
 import { database, one } from '@/lib/db'
+import { checkoutSourceFromReferer, normalizeSource, getResumableOrder, recordCheckoutSource } from '@/lib/host-analytics'
 import {
   AppError,
   calculateOrderAmounts,
   createTicketOrder,
   createVipTableOrder,
   demoCaptureOrder,
+  requireDemoPayments,
   getPlatformConfig,
   validateDiscountCode,
 } from '@/lib/payments'
@@ -65,6 +67,12 @@ const createVipOrderSchema = z.object({
     .or(z.literal('')),
   referralCode: z.string().trim().max(40).optional().nullable(),
   ageAccepted: z.boolean(),
+})
+
+const resumeSchema = z.object({
+  action: z.literal('resume-order'),
+  orderId: z.string().min(1),
+  eventId: z.string().min(1),
 })
 
 const demoCaptureSchema = z.object({
@@ -245,6 +253,18 @@ export async function POST(req: Request) {
       })
     }
 
+    // Never fail an already-created reservation because analytics is unavailable.
+    async function attribute(order: Order) {
+      const source = raw.source == null
+        ? checkoutSourceFromReferer(req.headers.get('referer'), req.url)
+        : normalizeSource(raw.source)
+      try {
+        await recordCheckoutSource(db, order, user.id, source)
+      } catch {
+        console.warn('Checkout attribution unavailable')
+      }
+    }
+
     if (action === 'create-ticket-order') {
       const parsed = createTicketOrderSchema.parse(raw)
       const result = await createTicketOrder(db, {
@@ -260,6 +280,7 @@ export async function POST(req: Request) {
         inviteCode: parsed.inviteCode || null,
         ageAccepted: parsed.ageAccepted,
       })
+      await attribute(result.order)
       return NextResponse.json(result)
     }
 
@@ -274,10 +295,20 @@ export async function POST(req: Request) {
         referralCode: parsed.referralCode || null,
         ageAccepted: parsed.ageAccepted,
       })
+      await attribute(result.order)
       return NextResponse.json(result)
     }
 
+    if (action === 'resume-order') {
+      requireDemoPayments()
+      const parsed = resumeSchema.parse(raw)
+      const order = await getResumableOrder(db, user.id, parsed.orderId, parsed.eventId)
+      if (!order) throw new AppError('This reservation is no longer available to resume.', 409)
+      return NextResponse.json({ order, demoCheckout: true, razorpay: null }, { headers: { 'Cache-Control': 'no-store' } })
+    }
+
     if (action === 'demo-capture') {
+      requireDemoPayments()
       const parsed = demoCaptureSchema.parse(raw)
       const order = await demoCaptureOrder(db, parsed.orderId, user.id)
       return NextResponse.json({ order })

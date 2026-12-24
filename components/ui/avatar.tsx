@@ -70,6 +70,7 @@ export function Avatar({
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          ref={img=>{if(img?.complete && !img.naturalWidth)setFailed(true)}}
           src={src!}
           alt={alt ?? name ?? 'User avatar'}
           onError={() => setFailed(true)}

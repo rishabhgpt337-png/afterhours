@@ -167,7 +167,7 @@ export function ClubProfileClient({
           action: 'create-vip-order',
           vipTableId: vipDialogTable.id,
           attendeeName: guestName.trim(),
-          attendeePhone: guestPhone.trim() || '+919820000000',
+          attendeePhone: guestPhone.trim() || undefined,
           ageAccepted,
         }),
       })
@@ -179,7 +179,12 @@ export function ClubProfileClient({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'demo-capture', orderId: data.order.id }),
         })
-        if (!capRes.ok) throw new Error('Demo capture failed')
+        const captured = await capRes.json()
+        if (!capRes.ok || captured.order?.id !== data.order.id || captured.order?.status !== 'confirmed') {
+          throw new Error(captured.error || 'Check your booking before trying again.')
+        }
+      } else if (data.order?.status !== 'confirmed') {
+        throw new Error('Payment is pending. Check your bookings.')
       }
       setVipDialogTable(null)
       toast({ title: 'VIP table reserved', variant: 'success' })
@@ -539,8 +544,8 @@ export function ClubProfileClient({
             <Button variant="outline" onClick={() => setVipDialogTable(null)}>
               Cancel
             </Button>
-            <Button variant="primary" loading={vipBusy} onClick={handleDirectVipBooking}>
-              {demoMode ? 'Reserve & Pay (demo)' : 'Confirm VIP deposit'}
+            <Button variant="primary" loading={vipBusy} disabled={!demoMode && Boolean(vipDialogTable?.deposit_paise || vipDialogTable?.min_spend_paise)} onClick={handleDirectVipBooking}>
+              {demoMode ? 'Reserve & Pay (demo)' : vipDialogTable?.deposit_paise || vipDialogTable?.min_spend_paise ? 'Paid checkout unavailable' : 'Reserve VIP table'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -81,7 +81,7 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
     try {
       await postAdminAction({ action: 'payout-action', payoutId, operation })
       toast({
-        title: operation === 'approve' ? 'Payout released' : `Payout marked ${operation}`,
+        title: operation === 'approve' ? 'Mock settlement recorded' : `Payout marked ${operation}`,
         variant: 'success',
       })
       setActivePayout(null)
@@ -235,6 +235,10 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
         </Panel>
       </div>
 
+      <Panel className="space-y-2">
+        <Link href="/host/safety" className="text-[#ff70b9]">Review paid events and disputes →</Link>
+        <p className="text-sm text-white/70">Demo settlements only. Release requires independent attendance, venue proof, cleared disputes, reconciled receipts and at least 48 hours after the event ends.</p>
+      </Panel>
       <Tabs defaultValue="payouts">
         <TabsList variant="pill">
           <TabsTrigger value="payouts">Payouts ({payouts.length})</TabsTrigger>
@@ -379,7 +383,7 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
                     onClick={() => void handlePayout(activePayout.id, 'approve')}
                   >
                     <Check className="size-4" />
-                    Approve &amp; Release Payout
+                    Review &amp; simulate release
                   </Button>
                 ) : null}
                 {activePayout.status === 'pending' ? (

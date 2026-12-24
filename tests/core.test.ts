@@ -324,7 +324,14 @@ test('6. QR ticket signing, authorized check-in, duplicate scan rejection (HH:MM
   assert.equal(unauthScan.code, 'unauthorized')
 
   // Authorized door staff checks in ticket once
+  const missingAgeCheck = await checkInTicket(db, {
+    qrToken: signed,
+    staffUserId: 'demo-staff',
+    eventId: 'evt-kittysu-neon',
+  })
+  assert.equal(missingAgeCheck.valid, false)
   const firstScan = await checkInTicket(db, {
+    photoIdChecked: true,
     qrToken: signed,
     staffUserId: 'demo-staff',
     eventId: 'evt-kittysu-neon',

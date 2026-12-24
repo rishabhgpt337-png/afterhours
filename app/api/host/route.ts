@@ -1,3 +1,5 @@
+import { assertPaidEventApproved, cancelSafely } from '@/lib/host-safety'
+import { assertBuyerAge } from '@/lib/age'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { z } from 'zod'
@@ -37,7 +39,8 @@ const saveEventSchema = z.object({
   venue_address: z.string().trim().min(5, 'Full street address is required').max(300),
   area: z.string().trim().min(2).max(80),
   max_capacity: z.number().int().min(1).max(20_000),
-  age_restriction: z.union([z.literal(0), z.literal(18), z.literal(21)]),
+  age_restriction: z.union([z.literal(18), z.literal(21)]),
+  permit_acknowledged: z.literal(true),
   is_private: z.boolean(),
   private_invite_code: z.string().trim().max(32).nullable().optional(),
   approval_required: z.boolean(),
@@ -76,7 +79,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    if (req.headers.get('origin') && !originCheck(req)) {
+    if (!originCheck(req)) {
       throw new AppError('Invalid request origin.', 403)
     }
 
@@ -143,6 +146,7 @@ export async function POST(req: Request) {
     }
 
     if (actionName === 'subscribe-host') {
+      if (!demo) throw new AppError('Live host subscriptions are unavailable.',503)
       const parsed = z
         .object({ tier: z.enum(['starter', 'pro', 'collective']) })
         .parse(body)
@@ -150,7 +154,7 @@ export async function POST(req: Request) {
       await db.transaction(async (tx) => {
         if (user.role === 'attendee') {
           await tx.query(
-            `UPDATE profiles SET role = 'host', verification_status = CASE WHEN verification_status = 'unverified' THEN 'verified' ELSE verification_status END, is_verified = true WHERE id = $1`,
+            `UPDATE profiles SET role = 'host' WHERE id = $1`,
             [user.id]
           )
         }
@@ -188,6 +192,8 @@ export async function POST(req: Request) {
       if (endsAt && (Number.isNaN(endsAt.getTime()) || endsAt <= startsAt)) {
         throw new AppError('End time must be after start time.', 400)
       }
+      const paid = input.tiers.some(t=>t.price_paise>0)
+      if (paid && !endsAt) throw new AppError('Paid events require an end time.',400)
       const totalTierQty = input.tiers.reduce((sum, t) => sum + t.quantity, 0)
       if (totalTierQty > input.max_capacity * 2) {
         throw new AppError('Total tier allocation is way above event capacity.', 400)
@@ -221,10 +227,13 @@ export async function POST(req: Request) {
 
           const existing = await one<{ id: string; slug: string }>(
             tx,
-            'SELECT id, slug FROM events WHERE id = $1 FOR UPDATE',
+            'SELECT id, slug FROM events WHERE id = $1 AND starts_at > now() AND status IN (\'draft\',\'published\') FOR UPDATE',
             input.id
           )
-          if (!existing) throw new AppError('Event not found.', 404)
+          if (!existing) throw new AppError('Only upcoming events can be edited.',409)
+          if (await one(tx,`SELECT id FROM orders WHERE event_id=$1 AND status IN ('confirmed','approved','pending','creating','requested') LIMIT 1`,existing.id))
+            throw new AppError('Bookings exist. Contact support before changing the listing.',409)
+          await tx.query('DELETE FROM paid_event_reviews WHERE event_id=$1',[existing.id])
 
           await tx.query(
             `UPDATE events SET
@@ -313,8 +322,10 @@ export async function POST(req: Request) {
             }
           }
 
-          await audit(tx, user.id, 'event.updated', existing.id, 'event')
-          return { id: existing.id, slug: existing.slug }
+          const review=paid||Boolean(await one(tx,`SELECT id FROM vip_tables WHERE event_id=$1 AND (deposit_paise>0 OR min_spend_paise>0)`,existing.id))
+          await tx.query("UPDATE events SET status=$2 WHERE id=$1",[existing.id,review?'draft':'published'])
+          await audit(tx, user.id, 'event.updated', existing.id, 'event',{review,permits:true})
+          return { id: existing.id, slug: existing.slug, review }
         }
 
         const eventId = `evt-${randomUUID().slice(0, 10)}`
@@ -333,7 +344,7 @@ export async function POST(req: Request) {
             $8, $9, $10, $11, $12, 'Mumbai',
             $13, ARRAY(SELECT jsonb_array_elements_text($14::jsonb)), ARRAY[]::text[], $15,
             $16, $17, $18,
-            $19, 'published', $20, $21
+            $19, $22, $20, $21
           )`,
           [
             eventId,
@@ -357,6 +368,7 @@ export async function POST(req: Request) {
             input.max_capacity,
             input.refund_policy_bps,
             input.refund_deadline_hours,
+            paid ? 'draft' : 'published',
           ]
         )
 
@@ -377,11 +389,12 @@ export async function POST(req: Request) {
           )
         }
 
-        await audit(tx, user.id, 'event.published', eventId, 'event', {
+        await audit(tx, user.id, paid ? 'event.drafted' : 'event.published', eventId, 'event', {
+          permits:true,
           is_private: input.is_private,
           area: input.area,
         })
-        return { id: eventId, slug }
+        return { id: eventId, slug, review:paid }
       })
 
       return Response.json({ ok: true, ...result })
@@ -392,28 +405,7 @@ export async function POST(req: Request) {
       const allowed = await isEventOrganizerOrStaff(db, eventId, user.id)
       if (!allowed) throw new AppError('Unauthorized to cancel this event.', 403)
 
-      await db.transaction(async (tx) => {
-        const evt = await one<{ id: string; status: string; title: string }>(
-          tx,
-          'SELECT id, status, title FROM events WHERE id = $1 FOR UPDATE',
-          eventId
-        )
-        if (!evt) throw new AppError('Event not found.', 404)
-        if (evt.status === 'cancelled') return
-
-        await tx.query(`UPDATE events SET status = 'cancelled' WHERE id = $1`, [eventId])
-        await tx.query(
-          `UPDATE tickets SET status = 'voided' WHERE event_id = $1 AND status = 'valid'`,
-          [eventId]
-        )
-        await tx.query(
-          `UPDATE payouts SET status = 'reversed'
-           WHERE order_id IN (SELECT id FROM orders WHERE event_id = $1)
-             AND status IN ('on_hold', 'pending')`,
-          [eventId]
-        )
-        await audit(tx, user.id, 'event.cancelled', eventId, 'event')
-      })
+      await db.transaction(tx=>cancelSafely(tx,eventId,user.id,'cancelled'))
 
       return Response.json({ ok: true, message: 'Event cancelled and unredeemed tickets voided.' })
     }
@@ -425,52 +417,66 @@ export async function POST(req: Request) {
       const allowed = await isEventOrganizerOrStaff(db, parsed.eventId, user.id)
       if (!allowed) throw new AppError('Unauthorized to modify tiers for this event.', 403)
 
-      const { tier } = parsed
-      if (tier.id) {
-        const existing = await one<{ sold_count: number }>(
-          db,
-          'SELECT sold_count FROM ticket_tiers WHERE id = $1 AND event_id = $2',
-          tier.id,
-          parsed.eventId
-        )
-        if (!existing) throw new AppError('Ticket tier not found.', 404)
-        if (tier.quantity < existing.sold_count) {
-          throw new AppError(`Quantity cannot be less than ${existing.sold_count} sold.`, 400)
-        }
-        await db.query(
-          `UPDATE ticket_tiers SET
-            name = $1, price_paise = $2, quantity = $3, max_per_order = $4,
-            is_vip = $5, perks = ARRAY(SELECT jsonb_array_elements_text($6::jsonb))
-           WHERE id = $7 AND event_id = $8`,
-          [
-            tier.name,
-            tier.price_paise,
-            tier.quantity,
-            tier.max_per_order,
-            tier.is_vip,
-            JSON.stringify(tier.perks),
+      const review=await db.transaction(async tx=>{
+        const event = await one<{ends_at:string|null}>(tx,`SELECT ends_at FROM events WHERE id=$1 AND status IN ('draft','published') AND starts_at>now() FOR UPDATE`,parsed.eventId)
+        if(!event) throw new AppError('Only upcoming events can be edited.',409)
+        if(await one(tx,`SELECT id FROM orders WHERE event_id=$1 AND status IN ('confirmed','approved','pending','creating','requested') LIMIT 1`,parsed.eventId))
+          throw new AppError('Bookings exist. Contact support before changing ticket tiers.',409)
+        const { tier } = parsed
+        if (tier.id) {
+          const existing = await one<{ sold_count: number }>(
+            tx,
+            'SELECT sold_count FROM ticket_tiers WHERE id = $1 AND event_id = $2',
             tier.id,
-            parsed.eventId,
-          ]
-        )
-      } else {
-        await db.query(
-          `INSERT INTO ticket_tiers (id, event_id, name, price_paise, quantity, max_per_order, is_vip, perks)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, ARRAY(SELECT jsonb_array_elements_text($8::jsonb)))`,
-          [
-            `tier-${randomUUID().slice(0, 10)}`,
-            parsed.eventId,
-            tier.name,
-            tier.price_paise,
-            tier.quantity,
-            tier.max_per_order,
-            tier.is_vip,
-            JSON.stringify(tier.perks),
-          ]
-        )
-      }
-      await audit(db, user.id, 'tier.saved', parsed.eventId, 'event', { name: tier.name })
-      return Response.json({ ok: true })
+            parsed.eventId
+          )
+          if (!existing) throw new AppError('Ticket tier not found.', 404)
+          if (tier.quantity < existing.sold_count) {
+            throw new AppError(`Quantity cannot be less than ${existing.sold_count} sold.`, 400)
+          }
+          await tx.query(
+            `UPDATE ticket_tiers SET
+              name = $1, price_paise = $2, quantity = $3, max_per_order = $4,
+              is_vip = $5, perks = ARRAY(SELECT jsonb_array_elements_text($6::jsonb))
+             WHERE id = $7 AND event_id = $8`,
+            [
+              tier.name,
+              tier.price_paise,
+              tier.quantity,
+              tier.max_per_order,
+              tier.is_vip,
+              JSON.stringify(tier.perks),
+              tier.id,
+              parsed.eventId,
+            ]
+          )
+        } else {
+          await tx.query(
+            `INSERT INTO ticket_tiers (id, event_id, name, price_paise, quantity, max_per_order, is_vip, perks)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, ARRAY(SELECT jsonb_array_elements_text($8::jsonb)))`,
+            [
+              `tier-${randomUUID().slice(0, 10)}`,
+              parsed.eventId,
+              tier.name,
+              tier.price_paise,
+              tier.quantity,
+              tier.max_per_order,
+              tier.is_vip,
+              JSON.stringify(tier.perks),
+            ]
+          )
+        }
+        const paid=Boolean(await one(tx,`SELECT id FROM ticket_tiers WHERE event_id=$1 AND price_paise>0
+          UNION ALL SELECT id FROM vip_tables WHERE event_id=$1 AND (deposit_paise>0 OR min_spend_paise>0)`,parsed.eventId))
+        if(paid&&!event.ends_at)throw new AppError('Set an end time before enabling paid tiers.',409)
+        if(paid || await one(tx,'SELECT event_id FROM paid_event_reviews WHERE event_id=$1',parsed.eventId)){
+          await tx.query("UPDATE events SET status=$2 WHERE id=$1",[parsed.eventId,paid?'draft':'published'])
+          await tx.query("DELETE FROM paid_event_reviews WHERE event_id=$1",[parsed.eventId])
+        }
+        await audit(tx, user.id, 'tier.saved', parsed.eventId, 'event', { name: tier.name })
+        return paid
+      })
+      return Response.json({ ok: true, review })
     }
 
     if (actionName === 'approve-guest' || actionName === 'decline-guest') {
@@ -504,6 +510,13 @@ export async function POST(req: Request) {
           throw new AppError(`Request is already ${ord.status}.`, 409)
         }
 
+        if (approve) {
+          if (!await one(tx,`SELECT id FROM events WHERE id=$1 AND status='published' AND starts_at>now() FOR SHARE`,ord.event_id))
+            throw new AppError('Event is closed.',409)
+          try { await assertBuyerAge(tx,ord.user_id,ord.event_id) }
+          catch { throw new AppError('Guest age verification required.',403) }
+          if(ord.total_paise>0) await assertPaidEventApproved(tx,ord.event_id)
+        }
         const nextStatus = approve ? (ord.total_paise === 0 ? 'confirmed' : 'approved') : 'declined'
         await tx.query(
           `UPDATE orders SET status = $1, paid_at = CASE WHEN $1 = 'confirmed' THEN now() ELSE paid_at END WHERE id = $2`,
@@ -531,10 +544,11 @@ export async function POST(req: Request) {
             )
           }
           if (ord.tier_id) {
-            await tx.query(
-              'UPDATE ticket_tiers SET sold_count = sold_count + $1 WHERE id = $2',
-              [ord.quantity, ord.tier_id]
+            const reserved=await one(tx,
+              'UPDATE ticket_tiers SET sold_count = sold_count + $1 WHERE id = $2 AND event_id=$3 AND sold_count+$1<=quantity RETURNING id',
+              ord.quantity, ord.tier_id, ord.event_id
             )
+            if(!reserved) throw new AppError('This tier has insufficient capacity.',409)
           }
         }
 

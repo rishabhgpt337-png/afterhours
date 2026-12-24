@@ -112,7 +112,7 @@ interface TicketLookupRow {
  */
 export async function checkInTicket(
   db: DB,
-  params: { qrToken: string; staffUserId: string; eventId?: string }
+  params: { qrToken: string; staffUserId: string; eventId?: string; photoIdChecked?: boolean }
 ): Promise<CheckInResult> {
   const verified = verifyTicketToken(params.qrToken)
   if (!verified) {
@@ -190,6 +190,19 @@ export async function checkInTicket(
       }
     }
 
+    const door = await one<{minimum:number;independent:boolean}>(tx,
+      `SELECT greatest(e.age_restriction,18) minimum,
+        (o.status='confirmed' AND o.user_id<>$2 AND e.organizer_id<>$2
+         AND c.owner_id IS DISTINCT FROM $2 AND NOT staff.suspended AND
+         (staff.role='admin' OR EXISTS(SELECT FROM club_staff cs WHERE cs.user_id=$2
+          AND cs.club_id=e.club_id AND cs.status='active' AND cs.role IN ('scanner','manager')))) independent
+       FROM events e JOIN tickets t ON t.event_id=e.id JOIN orders o ON o.id=t.order_id
+       JOIN profiles staff ON staff.id=$2 LEFT JOIN clubs c ON c.id=e.club_id
+       WHERE t.id=$1 AND e.status='published' FOR SHARE OF e,o`,existing.id,params.staffUserId)
+    if(!door?.independent || params.photoIdChecked!==true){
+      return {valid:false,code:'unauthorized',message:'An independent door reviewer must check photo ID and the event age limit.'}
+    }
+
     const updated = await one<{ checked_in_at: string; status: TicketStatus }>(
       tx,
       `UPDATE tickets
@@ -215,6 +228,7 @@ export async function checkInTicket(
       }
     }
 
+    await tx.query('INSERT INTO door_age_checks(ticket_id,staff_id,minimum_age) VALUES($1,$2,$3)',[existing.id,params.staffUserId,door.minimum])
     await tx.query(
       `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, metadata)
        VALUES ($1, 'ticket.checked_in', 'ticket', $2, $3::jsonb)`,

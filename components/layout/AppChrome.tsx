@@ -31,6 +31,9 @@ export function AppChrome({
 }) {
   const pathname = usePathname() || '/'
   const isDashboard = isDashboardRoute(pathname)
+  const isReels = pathname === '/' || pathname.startsWith('/reels')
+
+  if (pathname === '/auth') return <>{children}</>
 
   if (isDashboard) {
     return (
@@ -52,10 +55,10 @@ export function AppChrome({
         Skip to content
       </a>
       <SiteHeader demoMode={demoMode} user={user} notifications={notifications} />
-      <div id="main-content" tabIndex={-1} className="flex-1 pb-24 outline-none md:pb-0">
+      <div id="main-content" tabIndex={-1} className={isReels ? "flex-1 outline-none" : "flex-1 pb-24 outline-none md:pb-0"}>
         {children}
       </div>
-      <SiteFooter demoMode={demoMode} />
+      {!isReels && <SiteFooter demoMode={demoMode} />}
     </div>
   )
 }

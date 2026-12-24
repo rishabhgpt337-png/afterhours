@@ -64,7 +64,7 @@ const formSchema = z.object({
   venue_address: z.string().trim().min(5, 'Full street address required').max(300),
   area: z.string().trim().min(2, 'Mumbai area required'),
   max_capacity: z.number().int().min(1, 'Minimum capacity is 1').max(20_000),
-  age_restriction: z.union([z.literal(0), z.literal(18), z.literal(21)]),
+  age_restriction: z.union([z.literal(18), z.literal(21)]),
   is_private: z.boolean(),
   private_invite_code: z.string().max(32),
   approval_required: z.boolean(),
@@ -165,6 +165,7 @@ export function EventEditorForm({
 }: EventEditorFormProps) {
   const router = useRouter()
   const { toast } = useToast()
+  const [permits,setPermits]=useState(false)
   const [step, setStep] = useState(0)
   const [uploadingCover, setUploadingCover] = useState(false)
 
@@ -195,7 +196,7 @@ export function EventEditorForm({
       venue_address: initial?.venue_address ?? '',
       area: initial?.area ?? 'Bandra West',
       max_capacity: initial?.max_capacity ?? 80,
-      age_restriction: initial?.age_restriction ?? 21,
+      age_restriction: initial?.age_restriction === 18 ? 18 : 21,
       is_private: initial?.is_private ?? false,
       private_invite_code: initial?.private_invite_code ?? '',
       approval_required: initial?.approval_required ?? false,
@@ -298,6 +299,7 @@ export function EventEditorForm({
 
       const payload = {
         action: 'save-event',
+        permit_acknowledged: permits,
         id: initial?.id,
         club_id: values.club_id || null,
         title: values.title,
@@ -336,16 +338,17 @@ export function EventEditorForm({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
-      const data = (await res.json()) as { id?: string; slug?: string; error?: string }
+      const data = (await res.json()) as { id?: string; slug?: string; error?: string; review?:boolean }
       if (!res.ok || !data.id) throw new Error(data.error || 'Could not save event.')
 
       triggerHaptic('success')
       toast({
-        title: initial?.id ? 'Event updated' : 'Flyer published!',
+        title: data.review ? 'Draft saved. Submit verification next.' : 'Event saved',
         description: values.title,
         variant: 'success',
       })
 
+      if(data.review){router.push('/host/safety');return}
       if (onSaved) {
         onSaved({ id: data.id, slug: data.slug || data.id })
       } else {
@@ -727,12 +730,11 @@ export function EventEditorForm({
             label="Age restriction"
             value={String(form.watch('age_restriction'))}
             onChange={(e) =>
-              form.setValue('age_restriction', Number(e.target.value) as 0 | 18 | 21)
+              form.setValue('age_restriction', Number(e.target.value) as 18 | 21)
             }
             options={[
               { value: '21', label: '21+ (Clubs & Bars)' },
               { value: '18', label: '18+ (Fests & Mixers)' },
-              { value: '0', label: 'All Ages' },
             ]}
           />
           <Select
@@ -755,6 +757,9 @@ export function EventEditorForm({
         </div>
       </section>
 
+      {step===2 && <Checkbox label="I have venue permission and required permits, and will enforce the posted age limit."
+        description="Paid events require an end time, independent approval and full refunds for organizer cancellations."
+        checked={permits} onChange={e=>setPermits(e.target.checked)}/>}
       {/* Thumb-zone Step Navigation */}
       <div className="flex items-center justify-between gap-3">
         {step > 0 ? (
@@ -781,12 +786,13 @@ export function EventEditorForm({
         ) : (
           <Button
             type="submit"
+            disabled={!permits}
             variant="primary"
             size="lg"
             loading={form.formState.isSubmitting}
             className="min-w-[180px]"
           >
-            <span>{initial?.id ? 'Save Flyer' : 'Publish Flyer'}</span>
+            <span>Save event</span>
             <Check aria-hidden="true" className="size-4" />
           </Button>
         )}

@@ -4,6 +4,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   CreditCard,
+  Gift,
   Plus,
   ShieldCheck,
 } from 'lucide-react'
@@ -16,6 +17,9 @@ export function getHostNavItems(pendingCount = 0): DashboardNavItem[] {
       label: 'Overview',
       icon: <CalendarDays className="size-4" strokeWidth={1.5} />,
     },
+    { href: '/host/analytics', label: 'Analytics', icon: <BarChart3 className="size-4" strokeWidth={1.5} /> },
+    { href: '/host/safety', label: 'Host verification', icon: <Gift className="size-4" /> },
+    { href: '/host/rewards', label: 'Rewards', icon: <Gift className="size-4" strokeWidth={1.5} /> },
     {
       href: '/host/events/new',
       label: 'Create Event',

@@ -58,7 +58,7 @@ export async function GET(req: Request) {
         COALESCE(t.attendee_name, p.display_name) AS attendee_name,
         p.username,
         p.instagram,
-        COALESCE(t.attendee_phone, p.phone) AS phone,
+        NULL::text AS phone,
         tt.name AS tier_name,
         vt.name AS vip_table_name,
         o.order_type,

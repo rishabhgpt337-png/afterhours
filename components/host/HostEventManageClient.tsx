@@ -181,8 +181,9 @@ export function HostEventManageClient({
           },
         }),
       })
-      const data = (await res.json()) as { error?: string }
+      const data = (await res.json()) as { error?: string, review?:boolean }
       if (!res.ok) throw new Error(data.error || 'Could not save tier.')
+      if(data.review){router.push('/host/safety');return}
       toast({ title: 'Ticket tier saved', variant: 'success' })
       setTierOpen(false)
       router.refresh()

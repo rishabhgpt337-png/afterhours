@@ -20,6 +20,11 @@ export async function GET(req: Request) {
       return Response.json({ error: 'Not authorized to access door scanner for this event.' }, { status: 403 })
     }
 
+    const door=await one<{minimum:number}>(db,`SELECT greatest(e.age_restriction,18) minimum FROM events e
+     LEFT JOIN clubs c ON c.id=e.club_id WHERE e.id=$1 AND e.organizer_id<>$2 AND c.owner_id IS DISTINCT FROM $2
+     AND (EXISTS(SELECT FROM profiles p WHERE p.id=$2 AND p.role='admin') OR EXISTS(SELECT FROM club_staff cs
+       WHERE cs.club_id=e.club_id AND cs.user_id=$2 AND cs.status='active' AND cs.role IN ('manager','scanner')))`,eventId,user.id)
+    if(!door)return Response.json({error:'Independent door staff required.'},{status:403})
     const [tickets, stats] = await Promise.all([
       db.query<{
         id: string
@@ -49,6 +54,7 @@ export async function GET(req: Request) {
     return Response.json(
       {
         eventId,
+        minimumAge:door.minimum,
         tickets,
         stats: stats ?? { total: 0, checked_in: 0 },
         cachedAt: new Date().toISOString(),
@@ -66,7 +72,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    if (req.headers.get('origin') && !originCheck(req)) {
+    if (!originCheck(req)) {
       throw new AppError('Invalid request origin.', 403)
     }
 
@@ -80,7 +86,8 @@ export async function POST(req: Request) {
         scans: z
           .array(
             z.object({
-              qrToken: z.string().min(1).max(300),
+              photoIdChecked: z.literal(true),
+        qrToken: z.string().min(1).max(300),
               eventId: z.string().optional(),
               scannedAt: z.string().optional(),
             })
@@ -95,7 +102,7 @@ export async function POST(req: Request) {
       for (const scan of batchParsed.data.scans) {
         const result = await checkInTicket(db, {
           qrToken: scan.qrToken,
-          staffUserId: user.id,
+          staffUserId: user.id, photoIdChecked:true,
           eventId: scan.eventId || batchParsed.data.eventId,
         })
         results.push({ qrToken: scan.qrToken, scannedAt: scan.scannedAt, result })
@@ -125,6 +132,7 @@ export async function POST(req: Request) {
 
     const single = z
       .object({
+        photoIdChecked: z.literal(true),
         qrToken: z.string().min(1, 'Enter or scan a QR token').max(300),
         eventId: z.string().optional(),
       })
@@ -132,7 +140,7 @@ export async function POST(req: Request) {
 
     const result = await checkInTicket(db, {
       qrToken: single.qrToken,
-      staffUserId: user.id,
+      staffUserId: user.id, photoIdChecked:true,
       eventId: single.eventId,
     })
 
