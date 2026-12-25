@@ -8,7 +8,8 @@ import { LaunchBackdrop } from './LaunchBackdrop'
 import styles from './auth.module.css'
 
 type Props = {
-  state: 'signed-out' | 'profile' | 'pending'
+  state: 'signed-out' | 'profile' | 'pending' | 'restricted'
+  reference?: string
   next: string
   hasSupabase: boolean
   failed: boolean
@@ -27,7 +28,7 @@ function GoogleIcon() {
   )
 }
 
-export function AuthClient({state, next, hasSupabase, failed, countries}: Props) {
+export function AuthClient({state, reference, next, hasSupabase, failed, countries}: Props) {
   const [email, setEmail] = useState('')
   const [country, setCountry] = useState<CountryCode>('IN')
   const [phone, setPhone] = useState('')
@@ -151,11 +152,14 @@ export function AuthClient({state, next, hasSupabase, failed, countries}: Props)
           )}
           {state === 'pending' && (
             <>
-              <h1>Age review pending</h1>
-              <p className={styles.description}>Your details are in review. Check back here for access once your age is confirmed.</p>
+              <h1>One last age check</h1>
+              <p className={styles.description}>Youâ€™re signed in. A reviewer needs to confirm youâ€™re 18 or older in person before you can enter.</p>
+              {reference && <p className={styles.hint}>Show this screen at your check Â· <strong>{reference}</strong></p>}
+              <Link className={styles.textButton} href="/support#age">How to arrange a check</Link>
               <button type="button" disabled={Boolean(busy)} className={styles.primary} onClick={() => window.location.reload()}>Check status {progress}</button>
             </>
           )}
+          {state === 'restricted' && <><h1>Account on hold</h1><Link href="/support#appeal">Request a review</Link></>}
           {error && <p role="alert" className={styles.error}>{error}</p>}
           {state !== 'signed-out' && (
             <button type="button" className={styles.textButton} disabled={Boolean(busy)} onClick={() => submit('logout')}>Sign out</button>

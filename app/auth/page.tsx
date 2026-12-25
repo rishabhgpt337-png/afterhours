@@ -2,7 +2,8 @@ import {getCountries,getCountryCallingCode} from 'libphonenumber-js/min'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { AuthClient } from '@/components/auth/AuthClient'
-import { supabaseConfig } from '@/lib/auth'
+import { reviewReference } from '@/lib/review-reference'
+import { confirmedIdentity, supabaseConfig } from '@/lib/auth'
 import { loginState, safeNext } from '@/lib/login'
 
 const regions = new Intl.DisplayNames(['en'], { type: 'region' })
@@ -25,6 +26,7 @@ export default async function AuthPage({
   const next = safeNext(typeof params.next === 'string' ? params.next : undefined)
   const state = await loginState()
   if (state === 'ready') redirect(next)
+  const applicant = state === 'pending' ? await confirmedIdentity() : null
   const { url, key } = supabaseConfig()
 
   return (
@@ -34,6 +36,7 @@ export default async function AuthPage({
       <AuthClient
         countries={countries}
         state={state}
+        reference={applicant && !applicant.suspended ? reviewReference(applicant.id) : undefined}
         next={next}
         hasSupabase={Boolean(url && key)}
         failed={params.auth === 'failed'}

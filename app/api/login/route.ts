@@ -22,7 +22,8 @@ export async function POST(req:Request){
     const next=safeNext(body.next)
     const jar=await cookies()
     if(action==='logout'){
-      await (await createSupabaseServerClient()).auth.signOut()
+      const {error}=await (await createSupabaseServerClient()).auth.signOut({scope:'local'})
+      if(error)return fail('Sign-out failed. Please retry.',503)
       jar.delete(DEMO_COOKIE_NAME)
       return response({redirect:'/auth'})
     }

@@ -27,7 +27,7 @@ export async function loginState(){
   }
   const user=await confirmedIdentity()
   if(!user)return 'signed-out'
-  if(user.suspended)return 'pending'
+  if(user.suspended)return 'restricted'
   const a=await assurance(db,user.id)
   if(!a)return 'profile'
   return validPhone(a.phone_e164)&&yearsOld(a.dob)>=18&&(a.band??0)>=18?'ready':'pending'
