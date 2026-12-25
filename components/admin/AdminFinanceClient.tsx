@@ -81,7 +81,7 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
     try {
       await postAdminAction({ action: 'payout-action', payoutId, operation })
       toast({
-        title: operation === 'approve' ? 'Mock settlement recorded' : `Payout marked ${operation}`,
+        title: operation === 'approve' ? 'Settlement recorded' : `Payout marked ${operation}`,
         variant: 'success',
       })
       setActivePayout(null)

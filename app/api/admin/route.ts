@@ -242,7 +242,11 @@ export async function POST(req: Request) {
 
           if (nextStatus === 'verified') {
             await tx.query(
-              `UPDATE profiles SET is_verified = true, verification_status = 'verified' WHERE id = $1`,
+              `UPDATE profiles
+               SET is_verified = true,
+                   verification_status = 'verified',
+                   role = CASE WHEN role = 'attendee' THEN 'club_owner' ELSE role END
+               WHERE id = $1`,
               [club.owner_id]
             )
           }

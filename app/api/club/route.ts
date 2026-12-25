@@ -30,7 +30,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    if (req.headers.get('origin') && !originCheck(req)) {
+    if (!originCheck(req)) {
       throw new AppError('Invalid request origin.', 403)
     }
 
@@ -48,7 +48,15 @@ export async function POST(req: Request) {
           address: z.string().trim().min(5).max(300),
           description: z.string().trim().min(10).max(2000),
           instagram: z.string().trim().max(80).optional(),
-          cover: z.string().trim().min(5).max(1000),
+          cover: z
+            .string()
+            .trim()
+            .min(5)
+            .max(1000)
+            .refine(
+              (v) => /^https?:\/\//i.test(v) || v.startsWith('/') || (demo && /^data:image\/(jpeg|png|webp);base64,/i.test(v)),
+              'Invalid cover image URL.'
+            ),
           razorpayAccountId: z
             .string()
             .trim()
@@ -74,7 +82,7 @@ export async function POST(req: Request) {
             user.id,
           ])
         }
-        if (user.role === 'attendee') {
+        if (demo && user.role === 'attendee') {
           await tx.query(`UPDATE profiles SET role = 'club_owner' WHERE id = $1`, [user.id])
         }
 
@@ -439,6 +447,9 @@ export async function POST(req: Request) {
         })
         .parse(body)
 
+      if (user.role !== 'admin') {
+        throw new AppError('Only platform admins can update global promoter status or commission.', 403)
+      }
       const allowed = await isClubManagerOrOwner(db, parsed.clubId, user.id)
       if (!allowed) throw new AppError('Unauthorized to update promoter.', 403)
 

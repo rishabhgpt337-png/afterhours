@@ -19,8 +19,7 @@ export async function GET(req: Request) {
 
     const area = searchParams.get('area') || undefined
     const q = searchParams.get('q') || undefined
-    const verifiedOnlyParam = searchParams.get('verifiedOnly')
-    const verifiedOnly = verifiedOnlyParam === 'false' ? false : true
+    const verifiedOnly = true
 
     const clubs = await listClubs({ area, q, verifiedOnly })
     return NextResponse.json(

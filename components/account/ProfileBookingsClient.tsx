@@ -468,8 +468,8 @@ export function ProfileBookingsClient({
                       </span>
                     </div>
 
-                    {order.payment_id && <p className="break-all text-xs text-[var(--fg-muted)]">Demo receipt · {order.payment_id}</p>}
-                    {order.refund_id && <p className="break-all text-xs">Demo refund · {moneyAlways(order.refund_amount ?? 0)} · {order.refund_id}</p>}
+                    {order.payment_id && <p className="break-all text-xs text-[var(--fg-muted)]">Payment receipt · {order.payment_id}</p>}
+                    {order.refund_id && <p className="break-all text-xs">Refund · {moneyAlways(order.refund_amount ?? 0)} · {order.refund_id}</p>}
                     {order.status === 'confirmed' && order.event_id && order.total_paise > 0 && <BookingSafety order={order} />}
                     <div className="flex items-center justify-between border-t border-[var(--line)] pt-2.5">
                       <span className="num text-[11px] text-[var(--fg-subtle)]">{order.id}</span>

@@ -22,7 +22,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    if (req.headers.get('origin') && !originCheck(req)) {
+    if (!originCheck(req)) {
       throw new AppError('Invalid request origin.', 403)
     }
 
@@ -109,17 +109,17 @@ export async function POST(req: Request) {
     }
 
     if (actionName === 'request-payout') {
-      const promoter = await one<{ id: string; user_id: string; status: string }>(
-        db,
-        'SELECT id, user_id, status FROM promoters WHERE user_id = $1',
-        user.id
-      )
-      if (!promoter) throw new AppError('Promoter account not found.', 404)
-      if (promoter.status !== 'active') {
-        throw new AppError('Only active promoters can request commission payouts.', 403)
-      }
-
       const payout = await db.transaction(async (tx) => {
+        const promoter = await one<{ id: string; user_id: string; status: string }>(
+          tx,
+          'SELECT id, user_id, status FROM promoters WHERE user_id = $1 FOR UPDATE',
+          user.id
+        )
+        if (!promoter) throw new AppError('Promoter account not found.', 404)
+        if (promoter.status !== 'active') {
+          throw new AppError('Only active promoters can request commission payouts.', 403)
+        }
+
         const pendingRow = await one<{ total_paise: number; ref_count: number }>(
           tx,
           `SELECT COALESCE(SUM(commission_paise), 0)::int AS total_paise, COUNT(*)::int AS ref_count

@@ -201,7 +201,9 @@ export function ClubProfileClient({
   }
 
   const instagramHandle = club.socials?.instagram?.replace(/^@/, '')
-  const websiteUrl = club.socials?.website
+  const rawWebsiteUrl = club.socials?.website?.trim()
+  const websiteUrl =
+    rawWebsiteUrl && /^https?:\/\//i.test(rawWebsiteUrl) ? rawWebsiteUrl : undefined
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">

@@ -12,7 +12,7 @@ export default async function AdminUsersPage() {
   return (
     <AdminShellWrapper
       title="Users"
-      subtitle="Search, verify, suspend, and manage platform roles across all seeded and live profiles."
+      subtitle="Search, verify, suspend, and manage platform roles across all profiles."
       queues={ctx.queues}
       demoMode={ctx.demoMode}
       authorized={ctx.authorized}

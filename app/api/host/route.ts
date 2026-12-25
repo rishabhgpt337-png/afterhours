@@ -46,7 +46,15 @@ const saveEventSchema = z.object({
   approval_required: z.boolean(),
   refund_policy_bps: z.number().int().min(0).max(10000),
   refund_deadline_hours: z.number().int().min(0).max(720),
-  cover: z.string().trim().min(5).max(1500),
+  cover: z
+    .string()
+    .trim()
+    .min(5)
+    .max(1500)
+    .refine(
+      (v) => /^https?:\/\//i.test(v) || v.startsWith('/') || (demo && /^data:image\/(jpeg|png|webp);base64,/i.test(v)),
+      'Invalid cover image URL.'
+    ),
   tiers: z.array(tierInputSchema).min(1, 'Add at least one ticket tier').max(10),
 })
 
@@ -88,6 +96,20 @@ export async function POST(req: Request) {
     const db = await database()
 
     if (contentType.includes('multipart/form-data')) {
+      if (!['host', 'club_owner', 'admin'].includes(user.role)) {
+        throw new AppError('Host or club owner access required.', 403)
+      }
+      const limit = await one<{ hits: number }>(
+        db,
+        `INSERT INTO rate_limits (bucket, window_id) VALUES ($1, $2)
+         ON CONFLICT (bucket, window_id) DO UPDATE SET hits = rate_limits.hits + 1
+         RETURNING hits`,
+        `host-cover:${user.id}`,
+        Math.floor(Date.now() / 60000)
+      )
+      if ((limit?.hits ?? 0) > 15) {
+        throw new AppError('Too many upload requests. Try again in a minute.', 429)
+      }
       const form = await req.formData()
       const file = form.get('cover')
       if (
