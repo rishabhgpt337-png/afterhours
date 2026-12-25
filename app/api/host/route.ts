@@ -14,7 +14,7 @@ import { database, demo, one } from '@/lib/db'
 import { getHostOverviewData, getManagedEventDetail } from '@/lib/dashboard-data'
 import { AppError, audit } from '@/lib/payments'
 import { EVENT_CATEGORIES, MUSIC_GENRES } from '@/lib/types'
-import { originCheck, slugify } from '@/lib/utils'
+import { originCheck, safeImageUrl, slugify } from '@/lib/utils'
 
 const tierInputSchema = z.object({
   id: z.string().optional(),
@@ -51,10 +51,7 @@ const saveEventSchema = z.object({
     .trim()
     .min(5)
     .max(1500)
-    .refine(
-      (v) => /^https?:\/\//i.test(v) || v.startsWith('/') || (demo && /^data:image\/(jpeg|png|webp);base64,/i.test(v)),
-      'Invalid cover image URL.'
-    ),
+    .refine((v) => safeImageUrl(v, demo), 'Invalid cover image URL.'),
   tiers: z.array(tierInputSchema).min(1, 'Add at least one ticket tier').max(10),
 })
 

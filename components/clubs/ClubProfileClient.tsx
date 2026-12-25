@@ -42,6 +42,7 @@ import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useToast } from '@/components/ui/toast'
 import { EventCard } from '@/components/shared/EventCard'
+import { safeImageUrl } from '@/lib/utils'
 
 interface ClubProfileClientProps {
   club: ClubCardData
@@ -370,7 +371,7 @@ export function ClubProfileClient({
                 className="flex flex-col justify-between gap-4 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5"
               >
                 <div className="space-y-3">
-                  {table.image ? (
+                  {table.image && safeImageUrl(table.image, demoMode) ? (
                     <div className="relative aspect-[16/9] w-full overflow-hidden rounded-[var(--radius-md)] bg-[var(--bg-raised)]">
                       <Image
                         src={table.image}

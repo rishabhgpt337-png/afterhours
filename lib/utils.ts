@@ -57,3 +57,16 @@ export function originCheck(req: Request): boolean {
     return false
   }
 }
+
+/** Accept only http(s), root-relative, and optional inline raster image URLs. */
+export function safeImageUrl(value: string, allowInlineData = false): boolean {
+  const v = value.trim()
+  if (v.startsWith('/') && !v.startsWith('//')) return true
+  try {
+    const url = new URL(v)
+    if (url.protocol === 'http:' || url.protocol === 'https:') return Boolean(url.hostname)
+  } catch {
+    return false
+  }
+  return allowInlineData && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(v)
+}

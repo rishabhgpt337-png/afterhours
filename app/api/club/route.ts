@@ -6,7 +6,7 @@ import { database, demo, one } from '@/lib/db'
 import { AppError, audit, checkBuyerAge, getPlatformConfig } from '@/lib/payments'
 import { signTicketPayload } from '@/lib/qr'
 import { MUMBAI_AREAS } from '@/lib/types'
-import { originCheck, slugify } from '@/lib/utils'
+import { originCheck, safeImageUrl, slugify } from '@/lib/utils'
 
 const CLUB_TIER_FEES = {
   basic: 200000,
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
             .min(5)
             .max(1000)
             .refine(
-              (v) => /^https?:\/\//i.test(v) || v.startsWith('/') || (demo && /^data:image\/(jpeg|png|webp);base64,/i.test(v)),
+              (v) => safeImageUrl(v, demo),
               'Invalid cover image URL.'
             ),
           razorpayAccountId: z
@@ -183,7 +183,13 @@ export async function POST(req: Request) {
           slots: z.number().int().min(1).max(50),
           deposit_paise: z.number().int().min(0).max(50_000_000),
           perks: z.array(z.string().trim().min(1).max(120)).max(10),
-          image: z.string().trim().max(1000).nullable().optional(),
+          image: z
+            .string()
+            .trim()
+            .max(1000)
+            .refine((v) => safeImageUrl(v, demo), 'Invalid VIP table image URL.')
+            .nullable()
+            .optional(),
         })
         .parse(body)
 
