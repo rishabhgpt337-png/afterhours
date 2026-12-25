@@ -36,7 +36,7 @@ import {
 import { useToast } from '@/components/ui/toast'
 import { ClubCard } from '@/components/shared/ClubCard'
 import { EventCard } from '@/components/shared/EventCard'
-import { getPhotoFallback, StickerBadge } from '@/components/shared/FlyerPrimitives'
+import { StickerBadge } from '@/components/shared/FlyerPrimitives'
 
 import { TonightSwipeStack } from './TonightSwipeStack'
 
@@ -70,8 +70,11 @@ export function HomeClient({
   const [hosts, setHosts] = useState<FeaturedHostCard[]>(initialHosts)
   const [followBusy, setFollowBusy] = useState<string | null>(null)
 
-  const heroLead = initialFeatured[0] ?? weekendPicks[0] ?? null
-  const heroBg = heroLead?.cover || getPhotoFallback(heroLead?.id || 'mumbai')
+  const hasEvents = Boolean(initialFeatured.length || weekendPicks.length || houseParties.length)
+  const nearby = (event: EventCardData) => selectedHood === 'All Mumbai' || event.area === selectedHood
+  const weekend = weekendPicks.filter(nearby)
+  const parties = houseParties.filter(nearby)
+  const genres = MUSIC_GENRES.filter(genre => genreCounts[genre] > 0)
 
   const visibleEvents = useMemo(() => {
     const merged = [...initialFeatured, ...weekendPicks]
@@ -82,20 +85,17 @@ export function HomeClient({
       return true
     })
     if (selectedHood === 'All Mumbai') return unique
-    const filtered = unique.filter((ev) => ev.area === selectedHood)
-    return filtered.length > 0 ? filtered : unique
+    return unique.filter((ev) => ev.area === selectedHood)
   }, [initialFeatured, weekendPicks, selectedHood])
-
-
+  const heroBg = visibleEvents[0]?.cover
 
   async function handleToggleFavorite(eventId: string, nextValue: boolean) {
     if (!isSignedIn) {
       toast({
         title: 'Sign in to save events',
-        description: 'Takes 5 seconds with one-tap demo or OTP.',
         variant: 'info',
       })
-      router.push('/auth?next=/')
+      router.push('/auth?next=/discover')
       return
     }
 
@@ -124,14 +124,14 @@ export function HomeClient({
         else next.add(eventId)
         return next
       })
-      toast({ title: 'Could not update saved flyer', variant: 'destructive' })
+      toast({ title: 'Could not update saved event', variant: 'destructive' })
     }
   }
 
   async function handleToggleFollow(hostId: string) {
     triggerHaptic('tap')
     if (!isSignedIn) {
-      router.push('/auth?next=/')
+      router.push('/auth?next=/discover')
       return
     }
     const target = hosts.find((h) => h.id === hostId)
@@ -189,7 +189,7 @@ export function HomeClient({
       {/* 1. Discovery header */}
       <section className="relative overflow-hidden border-b-2 border-[var(--border-bright)] bg-[var(--bg)]">
         {/* Background full-bleed club photo */}
-        <div aria-hidden="true" className="absolute inset-0">
+        {heroBg && <div aria-hidden="true" className="absolute inset-0">
           <Image
             src={heroBg}
             alt=""
@@ -200,17 +200,15 @@ export function HomeClient({
             className="object-cover opacity-65"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[#0A0A0B]/70 via-[#0A0A0B]/80 to-[#0A0A0B]" />
-        </div>
+        </div>}
 
         <div className="relative mx-auto flex max-w-7xl flex-col gap-5 px-4 pt-5 pb-7 sm:px-6 sm:pt-8 sm:pb-10 lg:px-8">
-          {/* Top signal row: "N events tonight" pill + Location chip -> bottom sheet */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          {hasEvents && <div className="flex flex-wrap items-center justify-between gap-2">
             <Link
               href="/events?date=today"
               onClick={() => triggerHaptic('tap')}
               className="sticker-badge bg-[var(--acid)] px-3 py-1.5 text-xs text-[var(--ink)]"
             >
-              <span className="size-2 rounded-full bg-[var(--orange)]" />
               <span>Tonight in Mumbai</span>
             </Link>
 
@@ -226,78 +224,63 @@ export function HomeClient({
               <span>{selectedHood}</span>
               <ChevronRight aria-hidden="true" className="size-3.5 text-[var(--fg-muted)]" />
             </button>
-          </div>
+          </div>}
 
           <div className="space-y-3">
             <h1 className="font-poster text-5xl sm:text-7xl">
               Mumbai after dark<span className="text-[var(--pink)]">.</span>
             </h1>
             <p className="max-w-xl text-base text-[var(--fg-muted)]">
-              Find club nights, rooftop sets and house parties across the city.
+              {hasEvents ? 'Find club nights, rooftop sets and house parties across the city.'
+                : 'No upcoming Mumbai events have been published yet. New listings will appear here.'}
             </p>
           </div>
 
-          {/* Thumb-zone Primary Actions */}
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <Link
-              href="/events"
+              href={hasEvents ? "/events" : "/host"}
               onClick={() => triggerHaptic('tap')}
               className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-5 text-base font-extrabold tracking-wide text-[var(--ink)] transition-transform active:translate-y-[1px]"
             >
               <Ticket aria-hidden="true" className="size-5" />
-              <span>Explore events</span>
+              <span>{hasEvents ? 'Explore events' : 'Host an event'}</span>
               <ArrowRight aria-hidden="true" className="size-4" />
             </Link>
 
             <Link
-              href="/events?category=house_party"
+              href={hasEvents ? "/events?category=house_party" : "/"}
               onClick={() => triggerHaptic('tap')}
               className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] px-5 text-sm font-bold tracking-wide text-[var(--fg)] hover:border-[var(--acid)]"
             >
-              <Lock aria-hidden="true" className="size-4 text-[var(--acid)]" />
-              <span>Vetted House Parties</span>
+              <span>{hasEvents ? 'House parties' : 'Browse Reels'}</span>
             </Link>
           </div>
         </div>
       </section>
 
+      {hasEvents && !visibleEvents.length && !parties.length && (
+        <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+          <h2 className="text-2xl font-semibold">No picks for {selectedHood}</h2>
+          <button className="mt-3 min-h-11 text-[var(--accent)]" onClick={() => setSelectedHood('All Mumbai')}>Show all Mumbai</button>
+        </section>
+      )}
 
+      {visibleEvents.length > 1 && (
+        <section className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
+          <h2 className="mb-5 text-3xl font-semibold">Coming up</h2>
+          <TonightSwipeStack key={selectedHood} events={visibleEvents.slice(0, 6)}
+            favoriteIds={favoriteIds} onToggleFavorite={handleToggleFavorite} />
+        </section>
+      )}
 
-      {/* 3. Swipeable "Tonight Near You" Card Stack */}
-      <section className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
-        <div className="mb-5 flex items-end justify-between gap-3">
-          <div>
-            <StickerBadge tone="orange" tilt="-1.5deg" className="mb-2">
-              SWIPE STACK
-            </StickerBadge>
-            <h2 className="font-poster text-3xl text-[var(--fg)] sm:text-4xl">
-              TONIGHT NEAR YOU
-            </h2>
-          </div>
-          <Link
-            href="/events?date=today"
-            className="inline-flex min-h-[44px] items-center gap-1 font-sans text-xs font-bold text-[var(--acid)] hover:underline"
-          >
-            <span>All</span>
-            <ChevronRight aria-hidden="true" className="size-4" />
-          </Link>
-        </div>
-
-        <TonightSwipeStack
-          events={visibleEvents.slice(0, 6)}
-          favoriteIds={favoriteIds}
-          onToggleFavorite={handleToggleFavorite}
-        />
-      </section>
-
-      {/* 4. Snap Rail: Weekend Picks */}
+      {weekend.length > 0 && (
       <section className="border-t border-[var(--line)] py-7">
         <div className="mx-auto mb-4 flex max-w-7xl items-end justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div>
             <p className="font-sans text-xs font-bold tracking-widest text-[var(--orange)]">
-              FRI – SUN // IST
+              Mumbai
             </p>
-            <h2 className="font-poster text-3xl text-[var(--fg)]">WEEKEND DROP</h2>
+            <h2 className="font-poster text-3xl text-[var(--fg)]">This weekend</h2>
           </div>
           <Link
             href="/events?date=weekend"
@@ -310,7 +293,7 @@ export function HomeClient({
 
         <div className="rail-fade-wrap mx-auto max-w-7xl">
           <div className="snap-rail">
-            {weekendPicks.map((event, idx) => (
+            {weekend.map((event, idx) => (
               <div key={event.id} className="snap-rail-item w-[300px] sm:w-[330px]">
                 <EventCard
                   event={event}
@@ -323,17 +306,18 @@ export function HomeClient({
           </div>
         </div>
       </section>
+      )}
 
-      {/* 5. Snap Rail: Genre Stamps */}
+      {genres.length > 0 && (
       <section className="border-t border-[var(--line)] py-6">
         <div className="mx-auto mb-3 flex max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <h2 className="font-poster text-2xl text-[var(--fg)] sm:text-3xl">PICK YOUR SOUND</h2>
+          <h2 className="font-poster text-2xl text-[var(--fg)] sm:text-3xl">Browse by genre</h2>
           <span className="font-sans text-xs text-[var(--fg-muted)]">Swipe →</span>
         </div>
 
         <div className="rail-fade-wrap mx-auto max-w-7xl">
           <div className="snap-rail">
-            {MUSIC_GENRES.map((genre, i) => {
+            {genres.map((genre, i) => {
               const count = genreCounts[genre] ?? 0
               return (
                 <Link
@@ -364,17 +348,16 @@ export function HomeClient({
           </div>
         </div>
       </section>
+      )}
 
-
-
-      {/* 7. Snap Rail: Mumbai Clubs */}
+      {clubs.length > 0 && (
       <section className="py-7">
         <div className="mx-auto mb-4 flex max-w-7xl items-end justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div>
             <p className="font-sans text-xs font-bold tracking-widest text-[var(--acid)]">
               CLUBS &amp; TABLES
             </p>
-            <h2 className="font-poster text-3xl text-[var(--fg)]">VERIFIED ROOMS</h2>
+            <h2 className="font-poster text-3xl text-[var(--fg)]">Verified clubs</h2>
           </div>
           <Link
             href="/clubs"
@@ -395,16 +378,17 @@ export function HomeClient({
           </div>
         </div>
       </section>
+      )}
 
-      {/* 8. Snap Rail: Vetted House Parties (Private Address Masked) */}
+      {parties.length > 0 && (
       <section className="border-t border-[var(--line)] bg-[var(--bg-elevated)]/40 py-7">
         <div className="mx-auto mb-4 flex max-w-7xl items-end justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div>
             <StickerBadge tone="acid" tilt="-1deg" className="mb-1.5">
               <Lock aria-hidden="true" className="size-3" />
-              ADDRESS SEALED UNTIL APPROVED
+              Private addresses stay hidden until booking is confirmed
             </StickerBadge>
-            <h2 className="font-poster text-3xl text-[var(--fg)]">HOUSE PARTIES</h2>
+            <h2 className="font-poster text-3xl text-[var(--fg)]">House parties</h2>
           </div>
           <Link
             href="/events?category=house_party"
@@ -417,7 +401,7 @@ export function HomeClient({
 
         <div className="rail-fade-wrap mx-auto max-w-7xl">
           <div className="snap-rail">
-            {houseParties.map((event, idx) => (
+            {parties.map((event, idx) => (
               <div key={event.id} className="snap-rail-item w-[300px] sm:w-[330px]">
                 <EventCard
                   event={event}
@@ -430,6 +414,7 @@ export function HomeClient({
           </div>
         </div>
       </section>
+      )}
 
       {/* 9. Curators & Hosts Snap Rail */}
       {hosts.length > 0 ? (
@@ -437,9 +422,9 @@ export function HomeClient({
           <div className="mx-auto mb-4 flex max-w-7xl items-end justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div>
               <p className="font-sans text-xs font-bold tracking-widest text-[var(--orange)]">
-                FOLLOW FOR DROPS
+                Organizers
               </p>
-              <h2 className="font-poster text-3xl text-[var(--fg)]">MUMBAI HOSTS</h2>
+              <h2 className="font-poster text-3xl text-[var(--fg)]">Mumbai hosts</h2>
             </div>
           </div>
 
@@ -460,7 +445,7 @@ export function HomeClient({
                     </div>
                   </div>
                   <p className="line-clamp-2 text-xs leading-relaxed text-[var(--fg-muted)]">
-                    {host.bio || 'Curated late-night sessions across Mumbai.'}
+                    {host.bio}
                   </p>
                   <button
                     type="button"
@@ -492,14 +477,14 @@ export function HomeClient({
         </section>
       ) : null}
 
-      {/* 10. All Flyer Cards Grid */}
+      {visibleEvents.length > 0 && (
       <section className="mx-auto max-w-7xl border-t border-[var(--line)] px-4 py-8 sm:px-6 lg:px-8">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="font-sans text-xs font-bold tracking-widest text-[var(--acid)]">
-              WALL POSTERS // {selectedHood.toUpperCase()}
+              {selectedHood}
             </p>
-            <h2 className="font-poster text-3xl text-[var(--fg)] sm:text-4xl">All events</h2>
+            <h2 className="font-poster text-3xl text-[var(--fg)] sm:text-4xl">Upcoming events</h2>
           </div>
 
           <Link
@@ -507,7 +492,7 @@ export function HomeClient({
             className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] px-4 font-sans text-xs font-bold text-[var(--fg)] hover:border-[var(--orange)]"
           >
             <SlidersHorizontal aria-hidden="true" className="size-4 text-[var(--orange)]" />
-            <span>Filter Full Calendar</span>
+            <span>Filter events</span>
           </Link>
         </div>
 
@@ -530,19 +515,20 @@ export function HomeClient({
             className="inline-flex min-h-[50px] w-full max-w-sm items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--acid)] px-6 text-base font-extrabold text-[var(--ink)]"
           >
             <Sparkles aria-hidden="true" className="size-4" />
-            <span>Open Full Discover Feed</span>
+            <span>Explore all events</span>
             <ArrowRight aria-hidden="true" className="size-4" />
           </Link>
         </div>
       </section>
+      )}
 
       {/* Hood Picker Bottom Sheet */}
       <Sheet open={hoodSheetOpen} onOpenChange={setHoodSheetOpen}>
         <SheetContent side="bottom">
           <SheetHeader>
-            <SheetTitle>Filter Home by Hood</SheetTitle>
+            <SheetTitle>Choose an area</SheetTitle>
             <SheetDescription>
-              Tap a Mumbai neighbourhood to filter Tonight&apos;s Stack and Wall Posters.
+              Choose a neighbourhood to filter upcoming events and house parties.
             </SheetDescription>
           </SheetHeader>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

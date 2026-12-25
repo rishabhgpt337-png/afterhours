@@ -22,7 +22,7 @@ export default async function ClubPayoutsPage() {
       >
         <EmptyState
           title="Sign in required"
-          description="Open Club Portal to view Razorpay Route settlements and staff access."
+          description="Sign in to view club payout history."
           action={
             <Link href="/club">
               <Button variant="inverted">Open Club Portal</Button>
@@ -45,7 +45,7 @@ export default async function ClubPayoutsPage() {
       >
         <EmptyState
           title="No club found"
-          description="Complete club onboarding or switch to the Club Owner Demo Persona."
+          description="Register a club to view its payout history."
           action={
             <Link href="/club">
               <Button variant="inverted">Go to Club Portal</Button>

@@ -1,14 +1,20 @@
 # dwn2night release guide
 
-## Local QA
+## Local QA and cofounder preview
 
-Run npm ci once from the lockfile, then npm test, npm run typecheck, npm run build and npm run dev. Open http://127.0.0.1:3100/ to sign in and open the feed, /discover for the original home and /events for search. The desktop demo menu switches roles. Test only with demo data. Never expose the dev server publicly.
+Run npm ci once from the lockfile. Run npm test, npm run typecheck, npm run build and npm run dev. Open http://127.0.0.1:3100/. The login is the first screen. Server fixtures are isolated to Node test workers. A missing database never selects the old .data directory. No production data was changed. With no configured providers, the login buttons remain unavailable and protected pages and APIs stay closed.
 
-Local development with no database URL and DEMO_MODE unset or true creates .data/local. Only a fresh public schema receives schema.sql and seed.sql. The feature migrations and local fixtures run on local start. If a legacy local schema fails, preserve the directory and use a fresh isolated checkout. Production never initializes a database or falls back to demo identities. DEMO_MODE=true with an external connection or in production fails closed.
+### Private preview setup
+
+1. Confirm the intended Vercel team and a dedicated preview project or stable preview branch URL. Require [Vercel Authentication](https://vercel.com/docs/deployment-protection) on every preview alias before sharing. Verify a clean unauthenticated session is blocked and the two reviewers have access under the existing plan. Do not disable protection to make a callback work.
+2. Use a separate, empty Supabase staging project. Run the reviewed schema and migration sequence below manually after backup. Verify zero events, profiles, orders, reels and identity records before initial login. Configure the private bucket. Never copy production data, test seeds, payment credentials or ID documents.
+3. Use Preview-scoped environment variables only. Set APP_URL to the exact protected HTTPS origin, DEMO_MODE=false and PREVIEW_ALLOWED_EMAILS to the owner's and cofounder's exact comma-separated addresses. Set PREVIEW_ISOLATED=true only after confirming the isolated database, storage and provider projects. The Vercel preview rejects absent allowlists and missing isolation confirmation. Keep IDENTITY_PROVIDER_ENABLED=false. No real provider submissions or sales for preview. Do not enable preview or paid hosting until the corresponding controls have been audited.
+4. Follow the Google setup below. Test a complete round trip with an authorized account, including the post-login number and birth date screen. An independent reviewer must establish valid age evidence before product access. Confirm no third account can read data, and that payment, payout and identity submission remain blocked.
+5. A clean sign-in route with a 5-second introduction is expected once per tab session. Reduced motion skips the introduction. Returning navigation must not replay it. A static poster remains when data-saving is detected. The clip is decorative only.
 
 ## Sign-in and eligibility
 
-Open http://127.0.0.1:3100 in development. Start with a sample email, a valid-format number and a fictional adult date. This is a local simulation. No email or SMS is sent. Demo sessions expire after eight hours. Change demo role from Profile after setup. Use Reset Demo to sign out. Profile, booking, venue and media routes require a completed session, including API calls. Public access is limited to sign-in, legal and help pages, static assets and the signed webhook entry.
+Both Google and email use server-side Supabase PKCE. Google Cloud redirects to the Supabase project, which then redirects to APP_URL/auth/callback. A same-site HTTP-only cookie stores the internal return path. Configure an exact application callback without wildcards. Never redirect Google directly to the application callback.
 
 1. On a private HTTPS staging deployment set APP_URL to the exact canonical origin without a trailing slash. The Next proxy must be able to reach this origin's uncached /api/login endpoint. Restrict trusted reverse proxies and reject other Host headers. Set SUPPORT_EMAIL to a monitored address. Configure database and Supabase keys as below. Never set a secret in a public variable.
 2. In Supabase Authentication enable email with Confirm email on, disable anonymous access and configure transactional SMTP, abuse controls and rate limits. Use the default confirmation link with the PKCE flow. The same browser that starts the request must open the link. This is passwordless. No normal SMS OTP, passwords or password-reset flows are needed.
@@ -26,9 +32,22 @@ Production paid checkout, refund, payout and receipt processing are intentionall
 - The demo release test requires verified captured funds, a matching beneficiary, event completion evidence accepted by an independent reviewer, at least two independent verified buyers with scans and attendance confirmations, no unresolved hold and at least 48 hours after the end. Only an admin can act. This policy is a proposed minimum, subject to the provider agreement. Missing evidence keeps settlement on hold.
 - Before enabling real payments, arrange provider-managed linked accounts, KYC, delayed settlement, reconciliation, refund, reversal and dispute handling. Review [Razorpay Route](https://razorpay.com/route/) and [Route webhooks](https://razorpay.com/docs/webhooks/route/). Implement and separately audit provider APIs and signed webhook processing, including event retries, out-of-order deliveries, account changes, amount and currency mismatches, post-payout reversals, timeouts and settlement failures. Never treat a browser success screen as a receipt. Do not collect money into an app wallet.
 
+## Host identity evidence
+
+Before enabling host applications, obtain separate consent for the approved review method. Provide a non-Aadhaar manual alternative. Manual review is performed outside the app by an independent reviewer. Record the verified age band, verified contact and phone, identity, business, KYC, legal beneficiary, venue and policy decisions with opaque case references. Never place ID images, government numbers, account numbers, credentials or biometrics in any field. Host role alone cannot approve sales.
+
+No Aadhaar or government service is connected. Do not accept an uploaded ID photograph or treat a valid digital signature as proof that the applicant is the holder. Obtain appropriate legal review and provider authorization before contemplating an Aadhaar integration. See the [UIDAI regulations](https://uidai.gov.in/images/The_Aadhaar_Authentication_and_Offline_Verifications_Regulations_2021-_Clean_copy-30122025.pdf) and [OVSE playbook](https://www.uidai.gov.in/images/OVSE_Playbook.pdf).
+
+Provider initiation remains manual. Outside preview only, an approved provider adapter would require IDENTITY_PROVIDER_ENABLED=true and a server-only IDENTITY_WEBHOOK_SECRET of at least 32 random bytes. The POST /api/host/identity/callback contract uses a Unix seconds x-identity-timestamp, a five-minute freshness window and lowercase hex x-identity-signature for HMAC-SHA256 of timestamp, a period and the exact JSON bytes. Each eventId is a unique UUID and reference is the consented case UUID. A verified status requires true identityVerified, phoneVerified and contactVerified plus integer minimumAge meeting the event threshold. Rejected and revoked outcomes contain only eventId, reference and status. Unexpected fields, replay and stale cases are rejected. No provider outcome replaces independent business, account or venue review.
+
 ## Login media
 
-Original procedural club-light animation built for this QA app. No Pinterest downloads, stock footage, identifiable people, third-party marks or music. The eight hard cuts use 36 frames per shot at 24 fps, 720 × 1280 H.264, 12 seconds total. The MP4 contains only video. The WebP poster is used for reduced motion and low-data fallback. It illustrates the login background and is never inserted into the attendee feed.
+The decorative edits use the [Pexels license](https://www.pexels.com/license/). They do not represent dwn2night attendees or endorsements. Only video-only renditions were acquired after inspecting track metadata. Both outputs are H.264, 24 fps, 288 frames, eight 36-frame shots and no audio stream. The last crowd cut runs into the opening shot across the loop. Mobile uses 576 by 1024, desktop 1152 by 648. Each has a WebP poster.
+
+- [Colin Jones, crowd at a concert](https://www.pexels.com/video/a-crowd-of-people-at-a-concert-16501141/) opens and closes the edit.
+- [Yan Krukau, dancing in front of a DJ](https://www.pexels.com/video/people-dancing-in-front-of-a-dj-9003388/) supplies shots 2, 5 and 7.
+- [StefWithAnF, nightclub dancer](https://www.pexels.com/video/a-woman-dancing-in-a-nightclub-3582892/) supplies shot 3.
+- [Alena Darmel, party people](https://www.pexels.com/video/party-people-dancing-in-a-club-7722388/) supplies shots 4 and 6.
 
 ## Hosted database
 
@@ -46,6 +65,7 @@ BEGIN;
 \i db/age.sql
 \i db/payments.sql
 \i db/host-safety.sql
+\i db/identity.sql
 \i db/server-access.sql
 COMMIT;
 ```
@@ -58,7 +78,7 @@ COMMIT;
 
 Create a Supabase Storage bucket named event-reels with Public disabled. Limit to 25,000,000 bytes per object and allow only video/mp4 and video/webm. Check the project-wide limit too. No anonymous or authenticated object policies should allow listing, reading, writing, updating or deleting these objects, including wildcard policies. Disable public CDN paths. Test that direct object requests fail. Keep the service credential off clients.
 
-A verified public-event attendee grants rights and consent, then the server issues a signed upload for a random, non-overwriting key. The browser uploads directly. Finalization verifies object metadata, size and file signature by downloading the object server-side. Moderators must watch the clip, check consent, faces, location, audio rights, duration and safety before approval. The browser checks 90 seconds. There is no server duration probe, malware scanner or transcoder. Test MP4 and WebM on target devices. Demo uses a 3,000,000-byte database fixture limit. Both modes allow five submissions per account per rolling day.
+A verified public-event attendee grants rights and consent, then the server issues a signed upload for a random, non-overwriting key. The browser uploads directly. Finalization verifies object metadata, size and file signature by downloading the object server-side. Moderators must watch the clip, check consent, faces, location, audio rights, duration and safety before approval. The browser checks 90 seconds. There is no server duration probe, malware scanner or transcoder. Test MP4 and WebM on target devices. Node tests use a 3,000,000-byte database fixture limit. Both modes allow five submissions per account per rolling day.
 
 Review pending and reported content in the admin Review tab on /. Withdrawal revokes new feed access. An already issued signed playback URL may work for five minutes, and downloaded copies cannot be recalled. Before enabling uploads, assign moderation coverage and a retention owner. Schedule reconciliation of uploading rows older than the signed upload lifetime, rejected, withdrawn and orphaned objects. Recheck status under lock before expiring uploads and delete via the Storage API after token expiry, subject to any retention holds. Audit failed deletions and retry. Cleanup is operational and is not scheduled by this build.
 

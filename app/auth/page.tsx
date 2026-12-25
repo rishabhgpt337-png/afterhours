@@ -3,7 +3,6 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { AuthClient } from '@/components/auth/AuthClient'
 import { supabaseConfig } from '@/lib/auth'
-import { demo } from '@/lib/db'
 import { loginState, safeNext } from '@/lib/login'
 
 const regions = new Intl.DisplayNames(['en'], { type: 'region' })
@@ -30,12 +29,12 @@ export default async function AuthPage({
 
   return (
     <>
-      <link rel="preload" as="image" href="/launch.webp" fetchPriority="high" />
+      <link rel="preload" as="image" media="(orientation:portrait)" href="/launch.webp" fetchPriority="high" />
+      <link rel="preload" as="image" media="(orientation:landscape)" href="/launch-wide.webp" fetchPriority="high" />
       <AuthClient
         countries={countries}
         state={state}
         next={next}
-        demo={demo}
         hasSupabase={Boolean(url && key)}
         failed={params.auth === 'failed'}
       />

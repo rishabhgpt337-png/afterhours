@@ -52,8 +52,7 @@ export function ClubOnboardingClient({
   const [description, setDescription] = useState(existingClub?.description || '')
   const [instagram, setInstagram] = useState(existingClub?.socials?.instagram || '')
   const [cover, setCover] = useState(
-    existingClub?.cover ||
-      'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1400&q=80'
+    existingClub?.cover || ''
   )
   const [razorpayAccountId, setRazorpayAccountId] = useState(user?.razorpay_account_id || '')
   const [subscriptionTier, setSubscriptionTier] = useState<'basic' | 'pro'>(
@@ -87,7 +86,7 @@ export function ClubOnboardingClient({
         title: existingClub ? 'Venue profile updated' : 'Club onboarding submitted',
         description: demoMode
           ? 'Venue verified and subscription active in Demo Mode.'
-          : 'KYC submitted for dwn2night review.',
+          : 'Venue details saved.',
         variant: 'success',
       })
       router.push('/club')
@@ -107,7 +106,7 @@ export function ClubOnboardingClient({
     <DashboardShell
       workspace="club"
       title="Venue & KYC Onboarding"
-      subtitle="Verify your Mumbai club, link Razorpay Route settlement, and choose your monthly plan."
+      subtitle="Submit your Mumbai venue details for review. Paid subscriptions and settlements are currently unavailable."
       navItems={getClubNavItems(0)}
       user={user ? { name: user.display_name, avatar: user.avatar, role: user.role } : null}
       demoMode={demoMode}
@@ -206,8 +205,8 @@ export function ClubOnboardingClient({
               />
               <Input
                 label="Razorpay Route Account ID"
-                placeholder="acc_DemoClubVikram01"
-                helper="Required for automated bank settlement splits"
+                placeholder="acc_…"
+                helper="Optional account reference. Live settlements are unavailable."
                 className="font-mono"
                 value={razorpayAccountId}
                 onChange={(e) => setRazorpayAccountId(e.target.value)}
@@ -268,7 +267,7 @@ export function ClubOnboardingClient({
             </div>
 
             <Button type="submit" variant="inverted" fullWidth loading={saving}>
-              {existingClub ? 'Save Venue & Plan' : 'Submit Verification & Activate'}
+              {existingClub ? 'Save venue details' : 'Submit venue for review'}
             </Button>
           </div>
         </form>

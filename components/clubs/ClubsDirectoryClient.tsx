@@ -36,7 +36,7 @@ export function ClubsDirectoryClient({ initialClubs }: ClubsDirectoryClientProps
   function resetFilters() {
     setQuery('')
     setArea('all')
-    setVerifiedOnly(true)
+    setVerifiedOnly(false)
   }
 
   return (
@@ -140,14 +140,14 @@ export function ClubsDirectoryClient({ initialClubs }: ClubsDirectoryClientProps
         <EmptyState
           className="mt-6"
           icon={<Building2 className="size-6" />}
-          title="No Mumbai clubs match your filter"
-          description="Try clearing the neighbourhood filter or search query."
-          action={
+          title={initialClubs.length ? "No venues match your filters" : "No clubs listed yet"}
+          description={initialClubs.length ? "Try a different area or clear your search." : "Mumbai venues will appear here once they’re listed."}
+          action={initialClubs.length ? (
             <Button variant="primary" onClick={resetFilters}>
               <ShieldCheck aria-hidden="true" className="size-4" />
-              <span>Show verified clubs</span>
+              <span>Show all clubs</span>
             </Button>
-          }
+          ) : undefined}
         />
       )}
     </main>

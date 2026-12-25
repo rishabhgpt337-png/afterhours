@@ -18,7 +18,7 @@ export function HostAnalyticsView({ data, selectedEvent, demoMode }: { data: Ana
   )
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="max-w-xl text-sm text-[var(--fg-muted)]">{demoMode ? 'Demo database — sample event records only. ' : ''}Event sales, source tags and check-ins, limited to your own events.</p>
+      <p className="max-w-xl text-sm text-[var(--fg-muted)]">{demoMode ? 'Test data. ' : ''}Event sales, source tags and check-ins, limited to your own events.</p>
       <form method="get" action="/host/analytics" className="flex max-w-full gap-2">
         <select name="event" aria-label="Choose event" defaultValue={selectedEvent ?? ''} className="min-h-11 min-w-0 max-w-[220px] rounded-xl border border-white/10 bg-[var(--bg-elevated)] px-3">
           <option value="">All events</option>{data.events.map(e => <option key={e.id} value={e.id}>{e.title}</option>)}

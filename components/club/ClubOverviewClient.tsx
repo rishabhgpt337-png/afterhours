@@ -167,12 +167,12 @@ export function ClubOverviewClient({
         }
       >
         <EmptyState
-          title="No club registered yet"
-          description="Complete venue verification & Razorpay Route onboarding to unlock VIP table management and analytics."
+          title={user ? "No club registered yet" : "Sign in to manage a club"}
+          description="Submit your venue details for review. You can manage events and tables from the club portal."
           action={
             <div className="flex flex-wrap gap-2">
-              <Link href="/club/onboarding">
-                <Button variant="primary">Start Club Onboarding</Button>
+              <Link href={user ? "/club/onboarding" : "/auth?next=/club"}>
+                <Button variant="primary">{user ? "Register your club" : "Sign in"}</Button>
               </Link>
               {demoMode ? (
                 <Button variant="outline" loading={switchingDemo} onClick={switchToClubDemo}>

@@ -14,11 +14,14 @@ test('paid review, independent attendance, hold, disputes, reconciliation and re
     VALUES ('s-event','s-host','Safety','s-event','','',now()+interval '1 day',now()+interval '2 days',
     'Test','Example address','Test','nightclub',20,'draft')`)
   await db.query("INSERT INTO ticket_tiers(id,event_id,name,price_paise,quantity) VALUES ('s-tier','s-event','GA',10000,20)")
-  const approval={action:'approve',eventId,identity:true,business:true,legalAccount:true,kyc:true,venue:true,policy:true}
-  const submit={action:'submit',eventId,providerCase:'kyc_case',venueCase:'venue_case',contact:'demo@example.invalid',permits:true}
+  const submit={action:'submit',eventId,method:'manual',consent:true,providerCase:'kyc_case',venueCase:'venue_case',contact:'demo@example.invalid',permits:true}
   await assert.rejects(assertPaidEventApproved(db,eventId),/approval/)
   await assert.rejects(safetyAction(db,'demo-host',submit),/organizer/)
+  await assert.rejects(safetyAction(db,host,{...submit,consent:false}))
   await safetyAction(db,host,submit)
+  const reference=(await reviewQueue(db,host)).events[0].reference
+  const approval={action:'approve',eventId,reference,phoneVerified:true,ageVerified:true,contactVerified:true,identity:true,business:true,legalAccount:true,kyc:true,venue:true,policy:true}
+  await assert.rejects(safetyAction(db,admin,{...approval,contactVerified:false}))
   await assert.rejects(safetyAction(db,host,approval),/administrator/)
   await assert.rejects(safetyAction(db,admin,{...approval,kyc:false}))
   await safetyAction(db,admin,approval)

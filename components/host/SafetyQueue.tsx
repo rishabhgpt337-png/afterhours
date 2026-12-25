@@ -5,8 +5,8 @@ import type {reviewQueue} from '@/lib/host-safety'
 
 const field='w-full rounded-lg border border-white/20 bg-black p-3 text-sm'
 const button='rounded-full bg-[#ff0088] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40'
-const checks={identity:'Identity checked',business:'Business verified',kyc:'Provider KYC cleared',legalAccount:'Legal payout account ownership verified',venue:'Venue booking and permission verified',policy:'Dates, contact and refund terms verified'}
-export function SafetyQueue({events,cases,admin,demo}:Awaited<ReturnType<typeof reviewQueue>>){
+const checks={ageVerified:'Age meets the event minimum',phoneVerified:'Control of the registered phone verified independently',contactVerified:'Verified control of the listed email through an independent contact check',identity:'Identity matched using the selected verification method',business:'Business verified',kyc:'Provider KYC cleared',legalAccount:'Legal payout account ownership verified',venue:'Venue booking and permission verified',policy:'Dates, contact and refund terms verified'}
+export function SafetyQueue({events,cases,admin,demo,providerAvailable}:Awaited<ReturnType<typeof reviewQueue>>){
   const router=useRouter()
   const [busy,setBusy]=useState(false)
   const [notice,setNotice]=useState({id:'',text:''})
@@ -24,16 +24,25 @@ export function SafetyQueue({events,cases,admin,demo}:Awaited<ReturnType<typeof 
   }
   return <div className="space-y-4">
     {!events.length&&<p>No paid events to review.</p>}
-    {events.map(e=><article key={e.id} className="space-y-3 rounded-2xl border border-white/10 bg-[#15151b] p-5">
+    {events.map(e=><article key={e.reference||e.id} className="space-y-3 rounded-2xl border border-white/10 bg-[#15151b] p-5">
       <h2 className="text-xl font-semibold">{e.title}</h2>
       <p className="text-sm text-[#ff70b9]">{e.status} · {e.review||'Awaiting submission'} · Host {e.risk_status||'unverified'}{e.disputed?' · Hold under review':''}</p>
-      <p className="text-sm text-white/70">{e.venue_name} · {new Date(e.starts_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} – {e.ends_at?new Date(e.ends_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'End missing'} IST</p>
+      <p className="text-sm text-white/70">{e.venue_name} · {e.age_restriction}+ · {new Date(e.starts_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} – {e.ends_at?new Date(e.ends_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'End missing'} IST</p>
       <p className="text-sm text-white/70">Buyer refunds {e.refund_policy_bps/100}% until {e.refund_deadline_hours}h before start · {e.confirmations} independent confirmations</p>
       {e.review&&<p className="break-words text-sm text-white/70">Provider {e.provider_case} · Account {e.account_linked?'linked':'missing'} · Venue {e.venue_case} · {e.contact}</p>}
+      {e.reference&&<p className="break-words text-sm">Identity · {e.identity_method} · {e.identity_status} · {e.reference}</p>}
       {!admin&&e.status==='draft'&&<form className="grid gap-3" onSubmit={ev=>{
         ev.preventDefault()
-        void send(e.id,'submit',{...Object.fromEntries(new FormData(ev.currentTarget)),permits:true})
+        void send(e.id,'submit',{...Object.fromEntries(new FormData(ev.currentTarget)),permits:true,consent:true})
       }}>
+        <label className="grid gap-2 text-sm">Identity verification
+          <select className={field} name="method" required>
+            <option value="manual">Manual review with an administrator</option>
+            {providerAvailable&&<option value="provider">External verification provider</option>}
+          </select>
+        </label>
+        <p className="text-sm text-white/70">For manual review, show your ID privately to the reviewer. Never enter an ID number or upload a document here. We record the outcome and a private case reference.</p>
+        <label className="text-sm"><input required type="checkbox"/> I consent to the selected identity, age and contact checks and use of its result to review my paid event.</label>
         <input className={field} name="providerCase" required aria-label="Provider case" placeholder="Provider case e.g. KYC_1234"/>
         <input className={field} name="venueCase" required aria-label="Venue case" placeholder="Venue permission case e.g. VENUE_1234"/>
         <input className={field} type="email" name="contact" required aria-label="Organizer contact" placeholder="Private organizer contact email"/>
@@ -43,10 +52,10 @@ export function SafetyQueue({events,cases,admin,demo}:Awaited<ReturnType<typeof 
       {admin&&<div className="space-y-4">
         {e.review==='pending'&&<form className="grid gap-2" onSubmit={ev=>{
           ev.preventDefault()
-          void send(e.id,'approve',Object.fromEntries(Object.keys(checks).map(key=>[key,true])))
+          void send(e.id,'approve',{reference:e.reference,...Object.fromEntries(Object.keys(checks).map(key=>[key,true]))})
         }}>
           {Object.entries(checks).map(([key,label])=><label className="text-sm" key={key}><input type="checkbox" required/> {label}</label>)}
-          <button className={button} disabled={busy||!demo||!e.account_linked}>Approve paid event</button>
+          <button className={button} disabled={busy||!e.account_linked||!e.reference||(e.identity_method==='provider'&&e.identity_status!=='verified')}>{demo?'Approve paid event':'Record verification only'}</button>
           <button type="button" disabled={busy} onClick={()=>void send(e.id,'reject')}>Reject submission</button>
         </form>}
         {e.status==='published'&&e.review==='approved'&&!e.disputed&&e.confirmations>=2&&<form className="grid gap-2" onSubmit={ev=>{

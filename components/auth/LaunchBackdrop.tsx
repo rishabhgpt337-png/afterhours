@@ -4,27 +4,26 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Pause, Play } from 'lucide-react'
 import styles from './auth.module.css'
 
-export function LaunchBackdrop() {
+export function LaunchBackdrop({ showIntro }: { showIntro: boolean }) {
   const video = useRef<HTMLVideoElement>(null)
-  const [intro, setIntro] = useState(false)
+  const [intro, setIntro] = useState<boolean | null>(showIntro ? null : false)
+  const initialized = useRef(false)
   const [playing, setPlaying] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
   const paused = useRef(false)
 
   useLayoutEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    try {
-      if (sessionStorage.getItem('d2n-intro')) return
-      sessionStorage.setItem('d2n-intro', '1')
-    } catch { return }
-    setIntro(true)
-  }, [])
-
-  useEffect(() => {
-    if (!intro) return
-    const timer = window.setTimeout(() => setIntro(false), 1000)
-    return () => window.clearTimeout(timer)
-  }, [intro])
+    if (initialized.current) return
+    initialized.current = true
+    let animate = false
+    if (showIntro && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      try {
+        animate = !sessionStorage.getItem('d2n-launch')
+        if (animate) sessionStorage.setItem('d2n-launch', '1')
+      } catch { /* Skip when we cannot remember the visit. */ }
+    }
+    setIntro(animate)
+  }, [showIntro])
 
   useEffect(() => {
     const clip = video.current
@@ -39,7 +38,7 @@ export function LaunchBackdrop() {
         clip.pause()
         return
       }
-      if (!clip.src) clip.src = '/launch.mp4'
+      if (!clip.src) clip.src = matchMedia('(orientation:landscape)').matches ? '/launch-wide.mp4' : '/launch.mp4'
       clip.muted = true
       void clip.play().catch(() => setPlaying(false))
     }
@@ -61,7 +60,7 @@ export function LaunchBackdrop() {
     paused.current = !clip.paused
     if (paused.current) clip.pause()
     else {
-      if (!clip.src) clip.src = '/launch.mp4'
+      if (!clip.src) clip.src = matchMedia('(orientation:landscape)').matches ? '/launch-wide.mp4' : '/launch.mp4'
       clip.muted = true
       void clip.play().catch(() => setPlaying(false))
     }
@@ -74,7 +73,7 @@ export function LaunchBackdrop() {
           ref={video}
           aria-hidden="true"
           className={styles.video}
-          poster="/launch.webp"
+
           muted
           playsInline
           loop
@@ -96,7 +95,19 @@ export function LaunchBackdrop() {
           {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
         </button>
       )}
-      {intro && <div className={styles.intro} aria-hidden="true"><span>d2n<sup>*</sup></span></div>}
+      {intro === null && <div className={styles.curtain} aria-hidden="true" />}
+      {intro && (
+        <div
+          className={styles.intro}
+          aria-hidden="true"
+          onAnimationEnd={event => {
+            if (event.currentTarget === event.target) setIntro(false)
+          }}
+        >
+          <div><span>dwn2night<sup>*</sup></span></div>
+          <div className={styles.takeover}><span>dwn2night<sup>*</sup></span></div>
+        </div>
+      )}
     </>
   )
 }

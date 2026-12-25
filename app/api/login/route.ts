@@ -1,10 +1,9 @@
 import {cookies} from 'next/headers'
-import {randomUUID} from 'node:crypto'
 import {z} from 'zod'
 import {appOrigin,loginState,safeNext} from '@/lib/login'
-import {sessionKey,validPhone,yearsOld} from '@/lib/age'
-import {demo,database} from '@/lib/db'
-import {confirmedIdentity,createSupabaseServerClient,DEMO_COOKIE_NAME} from '@/lib/auth'
+import {validPhone,yearsOld} from '@/lib/age'
+import {database} from '@/lib/db'
+import {supabaseConfig,permittedEmail,confirmedIdentity,createSupabaseServerClient,DEMO_COOKIE_NAME} from '@/lib/auth'
 
 const response=(data:object,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
 const fail=(error:string,status=400)=>response({error},status)
@@ -14,6 +13,8 @@ export async function GET(){
 }
 export async function POST(req:Request){
   try{
+    const config=supabaseConfig()
+    if(!config.url||!config.key)return fail('Sign-in unavailable.',503)
     const origin=appOrigin(req)
     if(req.headers.get('origin')!==origin||!req.headers.get('content-type')?.startsWith('application/json'))return fail('Invalid origin.',403)
     const body=await req.json()
@@ -21,22 +22,13 @@ export async function POST(req:Request){
     const next=safeNext(body.next)
     const jar=await cookies()
     if(action==='logout'){
-      if(!demo)await (await createSupabaseServerClient()).auth.signOut()
-      else await (await database()).query('DELETE FROM local_login WHERE token=$1',[jar.get(sessionKey)?.value])
-      jar.delete(sessionKey);jar.delete(DEMO_COOKIE_NAME)
+      await (await createSupabaseServerClient()).auth.signOut()
+      jar.delete(DEMO_COOKIE_NAME)
       return response({redirect:'/auth'})
     }
-    if(['demo','email'].includes(action)&&!z.email().max(254).safeParse(email).success)return fail('Enter a valid email address.')
+    if(action==='email'&&!z.email().max(254).safeParse(email).success)return fail('Enter a valid email address.')
+    if(action==='email'&&!permittedEmail(email))return response({ok:true})
     const profile='/auth?next='+encodeURIComponent(next)
-    if(action==='demo'&&demo){
-      const token=randomUUID()
-      const db=await database()
-      await db.query('DELETE FROM local_login WHERE valid_until<=now() OR token=$1',[jar.get(sessionKey)?.value])
-      await db.query("INSERT INTO local_login(token,valid_until) VALUES($1,now()+interval '8 hours')",[token])
-      jar.set(sessionKey,token,{httpOnly:true,sameSite:'lax',path:'/',maxAge:28800})
-      jar.delete(DEMO_COOKIE_NAME)
-      return response({redirect:profile})
-    }
     if(action==='complete'){
       const phone=validPhone(body.phone)
       if(!phone)return fail('Enter a valid international phone number.')
@@ -45,19 +37,14 @@ export async function POST(req:Request){
       if(age<18)return fail('You must be at least 18 to enter.',403)
       if(await loginState()!=='profile')return fail('Verify your email first.',403)
       const db=await database()
-      if(demo){
-        const result=await db.query('UPDATE local_login SET age_years=$1 WHERE token=$2 AND valid_until>now() AND age_years IS NULL RETURNING token',[age,jar.get(sessionKey)?.value])
-        if(!result.length)return fail('Session expired.',401)
-      }else{
-        const user=await confirmedIdentity()
-        if(!user||user.suspended)return fail('Sign in first.',401)
-        await db.query('INSERT INTO account_assurance(user_id,dob,phone_e164) VALUES($1,$2,$3) ON CONFLICT(user_id) DO NOTHING',[user.id,body.dob,phone])
-      }
-      return response({redirect:demo?next:profile})
+      const user=await confirmedIdentity()
+      if(!user||user.suspended)return fail('Sign in first.',401)
+      await db.query('INSERT INTO account_assurance(user_id,dob,phone_e164) VALUES($1,$2,$3) ON CONFLICT(user_id) DO NOTHING',[user.id,body.dob,phone])
+      return response({redirect:profile})
     }
-    if(!demo&&['google','email'].includes(action)){
+    if(['google','email'].includes(action)){
       const auth=await createSupabaseServerClient()
-      jar.set('d2n_return', next.slice(0,1500), {path:'/auth/callback',maxAge:3600,secure:true,httpOnly:true,sameSite:'lax'})
+      jar.set('d2n_return', next.slice(0,1500), {path:'/auth/callback',maxAge:3600,secure:origin.startsWith('https://'),httpOnly:true,sameSite:'lax'})
       const redirectTo=origin+'/auth/callback'
       if(action==='google'){
         const {data,error}=await auth.auth.signInWithOAuth({provider:'google',options:{redirectTo,skipBrowserRedirect:true}})

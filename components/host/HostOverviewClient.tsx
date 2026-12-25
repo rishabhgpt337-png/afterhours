@@ -161,7 +161,7 @@ export function HostOverviewClient({
       >
         <EmptyState
           title="Sign in to open Host Studio"
-          description="Use a dwn2night account or switch into the Demo House Host persona."
+          description="Manage your events, guest lists and door check-ins from your host account."
           action={
             <div className="flex flex-wrap gap-2">
               <Link href="/auth?next=/host">
@@ -184,7 +184,7 @@ export function HostOverviewClient({
       <DashboardShell
         workspace="host"
         title="Host Studio"
-        subtitle="Activate a Host Studio pass to publish Mumbai house parties and manage guestlists."
+        subtitle="Publish events and manage guest lists with a host account."
         navItems={navItems}
         user={{ name: user.display_name, avatar: user.avatar, role: user.role }}
         demoMode={demoMode}
@@ -197,6 +197,11 @@ export function HostOverviewClient({
           ) : null
         }
       >
+        {!demoMode ? (
+          <EmptyState title="Host access required"
+            description="Your account doesn’t have host access yet. Contact support to ask about becoming a host."
+            action={<Link href="/support#contact" className="inline-flex min-h-11 items-center rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-black">Contact support</Link>} />
+        ) : (
         <div className="grid gap-4 lg:grid-cols-3">
           {HOST_TIERS.map((tier) => (
             <div
@@ -212,7 +217,7 @@ export function HostOverviewClient({
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-poster text-2xl text-[var(--fg)]">{tier.name}</h2>
                   {'recommended' in tier && tier.recommended ? (
-                    <Badge variant="acid">Popular</Badge>
+                    <Badge variant="acid">Recommended</Badge>
                   ) : null}
                 </div>
                 <div className="flex items-baseline gap-1">
@@ -242,6 +247,7 @@ export function HostOverviewClient({
             </div>
           ))}
         </div>
+        )}
       </DashboardShell>
     )
   }
@@ -250,7 +256,7 @@ export function HostOverviewClient({
     <DashboardShell
       workspace="host"
       title="Host Studio"
-      subtitle={`${user.display_name} · ${events.length} hosted events across Mumbai`}
+      subtitle={`${user.display_name} · ${events.length} event listings in Mumbai`}
       navItems={navItems}
       user={{ name: user.display_name, avatar: user.avatar, role: user.role }}
       demoMode={demoMode}
@@ -344,7 +350,7 @@ export function HostOverviewClient({
         {/* Card-based Hosted Events */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="font-poster text-2xl text-[var(--fg)]">YOUR FLYERS ({events.length})</h2>
+            <h2 className="font-poster text-2xl text-[var(--fg)]">Your events ({events.length})</h2>
           </div>
 
           {events.length === 0 ? (

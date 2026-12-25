@@ -9,7 +9,6 @@ export default function Privacy() {
       <section>
         <h2>Sign-in and age review</h2>
         <p>We use your email or Google account to sign you in. Session cookies keep you signed in. Your profile includes a mobile number and date of birth. We use your date of birth for age review and keep it off your public profile. Adding a phone number does not verify ownership.</p>
-        <p>In the local demo, enter sample details only. Demo sign-in simulates email confirmation.</p>
       </section>
       <section>
         <h2>Events and tickets</h2>

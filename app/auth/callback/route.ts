@@ -1,6 +1,6 @@
 import {cookies} from 'next/headers'
 import {NextResponse} from 'next/server'
-import {createSupabaseServerClient} from '@/lib/auth'
+import {createSupabaseServerClient,permittedEmail} from '@/lib/auth'
 import {appOrigin,safeNext} from '@/lib/login'
 import {verifiedEmail} from '@/lib/age'
 import {demo} from '@/lib/db'
@@ -18,7 +18,10 @@ export async function GET(req:Request){
     if(!demo&&code&&!params.has('error')){
       const client=await createSupabaseServerClient()
       const {data,error}=await client.auth.exchangeCodeForSession(code)
-      if(!error&&data.user&&verifiedEmail(data.user))return NextResponse.redirect(url)
+      if(!error&&data.user){
+        if(verifiedEmail(data.user)&&permittedEmail(data.user.email))return NextResponse.redirect(url)
+        await client.auth.signOut({scope:'local'})
+      }
     }
     url.searchParams.set('auth','failed')
     return NextResponse.redirect(url)

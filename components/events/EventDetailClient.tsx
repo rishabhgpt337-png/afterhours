@@ -736,7 +736,7 @@ export function EventDetailClient({
                   />
                   <div>
                     <p className="font-mono text-[11px] text-[var(--fg-muted)] uppercase">
-                      {event.club_id ? 'Verified Venue' : 'Curated Host'}
+                      {event.club_id ? 'Venue' : 'Host'}
                     </p>
                     <div className="flex items-center gap-1.5">
                       {event.club_slug ? (
@@ -979,7 +979,7 @@ export function EventDetailClient({
                             size="sm"
                           />
                           <span className="text-sm font-semibold text-[var(--fg)]">
-                            {rev.reviewer_name || 'Verified Attendee'}
+                            {rev.reviewer_name || 'Attendee'}
                           </span>
                         </div>
                         <span className="num inline-flex items-center gap-1 text-xs font-bold text-[var(--acid)]">

@@ -10,12 +10,11 @@ import styles from './auth.module.css'
 type Props = {
   state: 'signed-out' | 'profile' | 'pending'
   next: string
-  demo: boolean
   hasSupabase: boolean
   failed: boolean
   countries:{code:CountryCode;name:string;dial:string}[]
 }
-type Action = 'google' | 'email' | 'demo' | 'complete' | 'logout'
+type Action = 'google' | 'email' | 'complete' | 'logout'
 
 function GoogleIcon() {
   return (
@@ -28,7 +27,7 @@ function GoogleIcon() {
   )
 }
 
-export function AuthClient({state, next, demo, hasSupabase, failed, countries}: Props) {
+export function AuthClient({state, next, hasSupabase, failed, countries}: Props) {
   const [email, setEmail] = useState('')
   const [country, setCountry] = useState<CountryCode>('IN')
   const [phone, setPhone] = useState('')
@@ -36,7 +35,7 @@ export function AuthClient({state, next, demo, hasSupabase, failed, countries}: 
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState<Action | null>(null)
   const [error, setError] = useState(failed ? 'That sign-in link expired or could not be verified. Please try again.' : '')
-  const live = hasSupabase && !demo
+  const live = hasSupabase
 
   async function submit(action: Action, fields: Record<string, string> = {}) {
     if (busy) return
@@ -85,40 +84,34 @@ export function AuthClient({state, next, demo, hasSupabase, failed, countries}: 
   const progress = busy ? <LoaderCircle aria-hidden size={19} className={styles.spinner}/> : <ArrowRight aria-hidden size={19}/>
   return (
     <main className={styles.screen}>
-      <LaunchBackdrop />
+      <LaunchBackdrop showIntro={state === 'signed-out' && !failed} />
       <div className={styles.stage}>
         <div className={styles.identity}>
           <div className={styles.mark} aria-label="dwn2night">dwn2night<sup>*</sup></div>
-          <p>Mumbai after dark</p>
+
         </div>
 
         <section className={styles.form} aria-busy={Boolean(busy)}>
           {state === 'signed-out' && !sent && (
             <>
-              <h1>Sign in</h1>
-              <p className={styles.description}>Find your next night out.</p>
-              {live && (
-                <>
-                  <button className={styles.google} type="button" disabled={Boolean(busy)} onClick={() => submit('google')}>
+              <h1 className={styles.signIn}>Sign in to continue</h1>
+
+                  <button className={styles.google} type="button" disabled={!live || Boolean(busy)} onClick={() => submit('google')}>
                     <GoogleIcon /> {busy === 'google' ? 'Connecting…' : 'Continue with Google'}
                   </button>
                   <div className={styles.or}>or</div>
-                </>
-              )}
-              {(demo || live) ? (
-                <form onSubmit={e => {
-                  e.preventDefault()
-                  void submit(demo ? 'demo' : 'email', {email:email.trim()})
-                }}>
-                  <label htmlFor="email">Email address</label>
-                  <input id="email" type="email" autoComplete="email" placeholder={demo ? 'guest@example.com' : 'you@example.com'}
-                    value={email} onChange={e => setEmail(e.target.value)} required maxLength={254} disabled={Boolean(busy)} />
-                  <button className={styles.primary} disabled={Boolean(busy)}>
-                    {demo ? 'Continue in demo' : 'Continue with email'} {progress}
-                  </button>
-                  {demo && <p className={styles.hint}>Local demo · Use a sample email. We’ll simulate confirmation without sending a message.</p>}
-                </form>
-              ) : <p role="alert" className={styles.error}>Sign-in is temporarily unavailable. Please try again later.</p>}
+              <form onSubmit={e => {
+                e.preventDefault()
+                if (live) void submit('email', {email:email.trim()})
+              }}>
+                <label htmlFor="email">Email address</label>
+                <input id="email" type="email" autoComplete="email" placeholder="you@example.com"
+                  value={email} onChange={e => setEmail(e.target.value)} required maxLength={254} disabled={!live || Boolean(busy)} />
+                <button className={styles.primary} disabled={!live || Boolean(busy)}>
+                  Continue with email {progress}
+                </button>
+                {!live && <p role="status" className={styles.unavailable}>Google and email sign-in are currently unavailable.</p>}
+              </form>
             </>
           )}
           {sent && (
@@ -153,7 +146,6 @@ export function AuthClient({state, next, demo, hasSupabase, failed, countries}: 
                   disabled={Boolean(busy)} onChange={e => setDob(e.target.value)} />
                 <p className={styles.hint}>Private to you and the age review team.</p>
                 <button className={styles.primary} disabled={Boolean(busy)}>Continue {progress}</button>
-                {demo && <p className={styles.hint}>Local demo · Use sample details only.</p>}
               </form>
             </>
           )}

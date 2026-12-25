@@ -237,7 +237,7 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
 
       <Panel className="space-y-2">
         <Link href="/host/safety" className="text-[#ff70b9]">Review paid events and disputes →</Link>
-        <p className="text-sm text-white/70">Demo settlements only. Release requires independent attendance, venue proof, cleared disputes, reconciled receipts and at least 48 hours after the event ends.</p>
+        <p className="text-sm text-white/70">Live payouts and refunds are unavailable. Release requires independent attendance, venue proof, cleared disputes, reconciled receipts and at least 48 hours after the event ends.</p>
       </Panel>
       <Tabs defaultValue="payouts">
         <TabsList variant="pill">
@@ -379,17 +379,19 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
                   <Button
                     variant="primary"
                     fullWidth
+                    disabled
                     loading={busyId === activePayout.id}
                     onClick={() => void handlePayout(activePayout.id, 'approve')}
                   >
                     <Check className="size-4" />
-                    Review &amp; simulate release
+                    Payouts unavailable
                   </Button>
                 ) : null}
                 {activePayout.status === 'pending' ? (
                   <Button
                     variant="outline"
                     fullWidth
+                    disabled
                     loading={busyId === activePayout.id}
                     onClick={() => void handlePayout(activePayout.id, 'hold')}
                   >
@@ -425,11 +427,12 @@ export function AdminFinanceClient({ data }: { data: AdminFinancePayload }) {
                   <Button
                     variant="destructive"
                     fullWidth
+                    disabled
                     loading={busyId === activeOrder.id}
                     onClick={() => void handleRefund(activeOrder.id)}
                   >
                     <RotateCcw className="size-4" />
-                    Issue Admin Refund
+                    Refunds unavailable
                   </Button>
                 ) : (
                   <p className="text-xs text-[var(--fg-muted)]">Order is {activeOrder.status}.</p>

@@ -1,58 +1,10 @@
-# Afterhours — Mumbai Nightlife & Event Ticketing
+# dwn2night
 
-Afterhours is a full-stack nightlife discovery, VIP table booking, private house-party guestlist, promoter referral, and QR door check-in platform built for Mumbai.
+Mumbai event discovery and ticketing with moderated attendee Reels, QR entry, host analytics and earned rewards. Start with [the launch guide](LAUNCH.md) for the current access, migration and settlement requirements.
 
-## Key Capabilities
+## Local development
 
-- **Mumbai Discovery (`/`, `/events`, `/clubs`)**: Filter by Mumbai neighborhoods (`Bandra West`, `Juhu`, `Lower Parel`, `Worli`, `Andheri`, `Colaba`, `Khar`, `Powai`), music genres, categories, date windows, and price tiers.
-- **Private House-Party Privacy**: Events marked `is_private` display neighborhood area only (`area`) in public listings and detail pages; exact street addresses (`venue_address`) are locked server-side until host approval and confirmed payment (`getUnlockedPrivateAddress`).
-- **Integer-Paise Checkout & Razorpay Route (`/events/[slug]/checkout`)**: Server-side fee calculation with discount codes (`AFTER10`, `BANDRA200`, `VIP500`), promoter referral tracking (`KABIR20`, etc.), 15-minute inventory reservation holds, Razorpay Route `on_hold` payouts, and HMAC-SHA256 verified webhooks (`/api/webhook`).
-- **QR Ticket Wallet & Offline Door Scanner (`/account/tickets`, `/host`, `/club`)**: HMAC-signed `AH1.<ticketId>.<eventId>.<hmac>` passes, `.ics` calendar export, ticket transfers, self-serve policy refunds, and `@zxing/browser` camera/offline-queue door check-in (`/api/checkin`).
-- **Admin Console (`/admin/*`)**: Platform overview, 85+ user management, club & host KYC verification queues, event moderation, payout approvals & admin refunds, safety reports + audit log viewer, and live `platform_config` pricing controls.
-
----
-
-## Local Quickstart (Demo Mode)
-
-Start at / and complete the simulated email and 18+ setup. See [LAUNCH.md](LAUNCH.md) for current eligibility rules, private storage and manual host review.
-
-Requires **Node.js 22+** and **npm**.
-
-```sh
-npm ci
-npm run dev
-```
-
-Open [http://127.0.0.1:3100](http://127.0.0.1:3100).
-
-Development uses local PGlite when no PostgreSQL URL is configured and `DEMO_MODE` is not false. The first empty database is seeded with demo events and users. Production requires a configured database. Follow [the migration and storage guide](LAUNCH.md) before connecting a hosted database.
-
-### Seeded Demo Personas
-
-Switch roles anytime via the header role switcher or `/auth`:
-
-| Persona | Role | ID | Highlights |
-| --- | --- | --- | --- |
-| **Aarav Mehta** | `attendee` | `demo-attendee` | Confirmed QR tickets, unlocked Pali Hill address, favorites |
-| **Ananya Verma** | `host` | `demo-host` | Pali Hill Rooftop Afterhours, pending guest approvals, door scanner |
-| **Vikramaditya Oberoi** | `club_owner` | `demo-club-owner` | Kitty Su & Aer, VIP tables, staff, analytics, payouts |
-| **Kabir Malhotra** | `promoter` | `demo-promoter` | Referral code `KABIR20`, live commission ledger |
-| **Rohan Sawant** | `staff` | `demo-staff` | Door QR scanner & offline check-in mode |
-| **Siddharth Rao** | `admin` | `demo-admin` | Full `/admin` console, KYC queues, payout releases, fee settings |
-
----
-
-## Scripts
-
-```sh
-npm run dev        # Start Next.js dev server at http://127.0.0.1:3100
-npm run typecheck  # Run TypeScript strict typecheck (tsc --noEmit)
-npm test           # Run automated test suite (tsx --test tests/*.test.ts)
-npm run build      # Production Next.js build
-npm start          # Serve production build on port 3100
-```
-
----
+Use Node.js 22+ and npm. Run npm ci once, then npm run dev. Visit http://127.0.0.1:3100/. Without the intended staging connection, sign-in remains unavailable. npm test uses isolated fixtures. The normal web process has no sample personas or fallback database. Run npm run typecheck and npm run build before preview.
 
 ## Supabase & Razorpay Test Setup (Production / Staging)
 

@@ -28,7 +28,7 @@ export default async function HostEventDetailPage({
       >
         <EmptyState
           title="Sign in required"
-          description="Sign in as the event host or switch to the Demo Host persona."
+          description="Sign in with the account that manages this event."
           action={
             <Link href="/host">
               <Button variant="inverted">Open Host Studio</Button>

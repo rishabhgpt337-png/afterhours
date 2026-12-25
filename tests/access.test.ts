@@ -31,3 +31,16 @@ test('Anonymous and incomplete accounts cannot bypass product routes or APIs', a
     mock.mock.restore()
   }
 })
+
+test('Preview email allowlist denies by default and uses an exact match',async t=>{
+  const {permittedEmail}=await import('../lib/auth')
+  const saved={...process.env}
+  t.after(()=>{process.env=saved})
+  process.env.VERCEL_ENV='preview'
+  delete process.env.PREVIEW_ALLOWED_EMAILS
+  assert.equal(permittedEmail('owner@example.org'),false)
+  process.env.PREVIEW_ALLOWED_EMAILS='owner@example.org, cofounder@example.org'
+  assert.equal(permittedEmail('OWNER@example.org'),true)
+  assert.equal(permittedEmail('cofounder@example.org'),true)
+  assert.equal(permittedEmail('owner@example.org.invalid'),false)
+})

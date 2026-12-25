@@ -1,5 +1,5 @@
 import {confirmedIdentity} from './auth'
-import {demo,database} from './db'
+import {demo,database,databaseConfigured} from './db'
 import {assurance,localAge,validPhone,yearsOld} from './age'
 
 export function safeNext(value?:string|null) {
@@ -11,13 +11,15 @@ export function safeNext(value?:string|null) {
 }
 export function appOrigin(req:Request){
   const configured=process.env.APP_URL
-  const origin=demo?'http://'+req.headers.get('host'):configured?new URL(configured).origin:new URL(req.url).origin
-  if(!demo&&(!configured||!origin.startsWith('https://')))throw Error('Configure HTTPS APP_URL')
+  const local=process.env.NODE_ENV!=='production'&&!configured
+  const origin=local?'http://'+req.headers.get('host'):configured?new URL(configured).origin:''
+  if(!origin.startsWith('https://')&&!(process.env.NODE_ENV!=='production'&&/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)))throw Error('Configure HTTPS APP_URL')
   if(demo&&!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin))throw Error('Local only')
   if(req.headers.get('host')!==new URL(origin).host)throw Error('Unexpected host')
   return origin
 }
 export async function loginState(){
+  if(!demo&&!databaseConfigured())return 'signed-out'
   const db=await database()
   if(demo){
     const row=await localAge(db)

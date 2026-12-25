@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { assurance, localAge, validPhone, verifiedEmail, yearsOld } from './age'
 import { cookies } from 'next/headers'
-import { database, demo, isDemoRuntime, one, type DB } from './db'
+import { database, databaseConfigured, demo, one, type DB } from './db'
 import type { DemoPersona, Profile, UserRole } from './types'
 
 export const DEMO_COOKIE_NAME = 'ah_demo_user'
@@ -66,6 +66,15 @@ export class AuthError extends Error {
   }
 }
 
+export function previewEmails(){
+  return (process.env.PREVIEW_ALLOWED_EMAILS || '').split(',').map(s=>s.trim().toLowerCase()).filter(s=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s))
+}
+
+export function permittedEmail(email?:string|null){
+  if(process.env.VERCEL_ENV!=='preview')return true
+  return !!email && previewEmails().includes(email.toLowerCase())
+}
+
 export function supabaseConfig() {
   const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '')
     .trim()
@@ -77,6 +86,11 @@ export function supabaseConfig() {
     process.env.SUPABASE_ANON_KEY ||
     ''
   ).trim()
+  if ((process.env.VERCEL_ENV==='preview' && (!previewEmails().length || process.env.PREVIEW_ISOLATED!=='true')) ||
+      !databaseConfigured() || !url.startsWith('https://') || !key ||
+      !process.env.APP_URL || (process.env.NODE_ENV==='production' && !process.env.APP_URL.startsWith('https://'))) {
+    return {url:'',key:''}
+  }
   return { url, key }
 }
 
@@ -161,12 +175,13 @@ export async function confirmedIdentity() {
   if(!url||!key)return null
   const client=await createSupabaseServerClient()
   const {data:{user},error}=await client.auth.getUser()
-  if(error||!user||!verifiedEmail(user))return null
+  if(error||!user||!verifiedEmail(user)||!permittedEmail(user.email))return null
   const db=await database()
   return await one<Profile>(db,'SELECT * FROM profiles WHERE id=$1',user.id) ?? await syncSupabaseUserProfile(db,user)
 }
 
 export async function getSessionUser():Promise<Profile|null>{
+  if(!demo&&!databaseConfigured())return null
   const db=await database()
   if(demo){
     if(((await localAge(db))?.age_years??0)<18)return null

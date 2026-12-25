@@ -23,8 +23,8 @@
 .scrim {
   z-index: -1;
   background:
-    linear-gradient(90deg, rgba(8,8,10,.24) 0%, rgba(8,8,10,.08) 34%, rgba(8,8,10,.9) 69%, #08080a 100%),
-    linear-gradient(0deg, rgba(8,8,10,.86) 0%, transparent 54%, rgba(8,8,10,.26) 100%);
+    radial-gradient(ellipse 430px 480px at center, rgba(8,8,10,.76), rgba(8,8,10,.43) 60%, transparent 100%),
+    linear-gradient(180deg, rgba(8,8,10,.16), rgba(8,8,10,.12) 42%, rgba(8,8,10,.62));
 }
 
 .motion {
@@ -42,31 +42,23 @@
 }
 
 .stage {
-  width: min(86%, 1430px);
-  padding-block: max(96px, calc(env(safe-area-inset-top) + 76px)) max(76px, calc(env(safe-area-inset-bottom) + 40px));
+  width: min(calc(100% - 48px), 380px);
+  padding-block: calc(68px + env(safe-area-inset-top)) calc(54px + env(safe-area-inset-bottom));
   margin: auto;
   display: grid;
-  grid-template-columns: 1fr minmax(345px, 32%);
-  gap: 6vw;
-  min-height: inherit;
-  align-items: center;
-}
-
-.identity {
-  align-self: end;
-  display: grid;
-  justify-items: start;
-  gap: 22px;
+  grid-template-columns: minmax(0,1fr);
+  gap: 18px;
+  text-align: center;
 }
 
 .mark, .intro span {
   color: var(--brand);
-  font-size: min(8.45vw, 140px);
-  line-height: 1;
-  letter-spacing: -.087em;
-  font-weight: 870;
-  padding-bottom: .04em;
-  margin-left: -.045em;
+  font-size: min(16vw, 74px);
+  line-height: 1.08;
+  letter-spacing: -.08em;
+  font-weight: 900;
+  white-space: nowrap;
+  padding-right: .08em;
 }
 
 .mark sup, .intro sup {
@@ -77,11 +69,17 @@
   font-weight: 900;
 }
 
-.identity p {
-  text-transform: uppercase;
-  letter-spacing: .25em;
-  font-size: 12px;
-  font-weight: 700;
+.form h1.signIn {
+  margin: 0 0 28px;
+  font-size: 19px;
+  font-weight: 550;
+  letter-spacing: -.025em;
+}
+
+.unavailable {
+  font-size: 14px;
+  margin-top: 16px;
+  color: #e3dfe5;
 }
 
 .form {
@@ -144,6 +142,7 @@
 .form label {
   display: block;
   margin-bottom: 8px;
+  text-align: left;
   font-size: 14px;
   font-weight: 600;
 }
@@ -219,29 +218,63 @@
 .primary + .hint { margin-top: 16px; }
 .error { color: #ff99bc; margin-top: 15px; font-size: 14px; }
 .icon { color: var(--brand); margin-bottom: 20px; }
-.form button:disabled { opacity: .65; }
+.form button:disabled { opacity: .88; }
 .spinner { animation: turn .85s linear infinite; }
 
-.intro {
+.curtain, .intro {
   position: fixed;
   inset: 0;
   background: #08080a;
+  overflow: hidden;
+  z-index: 3;
+}
+
+.screen:has(.intro, .curtain) :is(.motion, .stage) {
+  pointer-events: none;
+}
+
+.intro {
+  --time: 5s;
+  animation: dissolve var(--time) ease-in-out both;
+}
+
+.intro > div {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  z-index: 3;
-  pointer-events: none;
-  animation: exit .28s ease-out .65s forwards;
+  color: var(--brand);
 }
+
 .intro span {
-  font-size: clamp(86px, 9vw, 160px);
-  animation: enter .5s cubic-bezier(.2,.85,.3,1) both;
+  display: block;
+  color: inherit;
+  font-size: min(17vw, 24vh, 178px);
+  animation: reveal var(--time) cubic-bezier(.22,.7,.23,1) both;
+}
+
+.intro > .takeover {
+  background: var(--brand);
+  color: #08080a;
+  animation: sweep var(--time) cubic-bezier(.65,.05,.2,1) both;
 }
 
 @keyframes turn { to { transform: rotate(360deg); } }
-@keyframes exit { to { opacity: 0; } }
-@keyframes enter {
-  from { opacity: 0; transform: translateY(10px) scale(.96); }
-  to { opacity: 1; transform: none; }
+@keyframes dissolve {
+  0%, 86% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes reveal {
+  0% { clip-path: inset(100% -10% 0); transform: translateY(.28em) scale(.76); }
+  22% { clip-path: inset(-10%); transform: translateY(0) scale(.94); }
+  48% { transform: scale(1); }
+  68% { transform: scale(.92); }
+  87% { transform: scale(.97); opacity: 1; }
+  100% { clip-path: inset(-10%); transform: scale(1.15); opacity: 0; }
+}
+@keyframes sweep {
+  0%, 44% { clip-path: inset(100% 0 0); }
+  64%, 100% { clip-path: inset(0); }
 }
 
 @media (hover:hover) {
@@ -250,33 +283,16 @@
   .google:hover:not(:disabled) { filter: brightness(.93); }
 }
 
-@media (max-width: 840px) {
-  .scrim {
-    background: linear-gradient(0deg, #08080a 2%, rgba(8,8,10,.95) 37%, rgba(8,8,10,.76) 61%, rgba(8,8,10,.08) 93%);
-  }
-  .stage {
-    width: min(calc(100% - 48px), 420px);
-    padding-block: calc(104px + env(safe-area-inset-top)) calc(34px + env(safe-area-inset-bottom));
-    grid-template-columns: minmax(0, 1fr);
-    align-content: end;
-    gap: 32px;
-  }
-  .identity { gap: 10px; }
-  .mark { font-size: clamp(45px, 15vw, 76px); }
-  .identity p { font-size: 10px; letter-spacing: .22em; }
-  .form h1 { font-size: 32px; }
-  .description { margin: 6px 0 22px; font-size: 15px; }
-}
-
-@media (max-height: 700px) and (max-width: 840px) {
-  .stage { gap: 20px; padding-block: calc(72px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-bottom)); }
-  .scrim { background: linear-gradient(0deg, #08080a, rgba(8,8,10,.92) 49%, rgba(8,8,10,.35)); }
-  .mark { font-size: 45px; }
-  .identity p { display: none; }
+@media (max-height: 700px) {
+  .stage { gap: 12px; padding-block: calc(62px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-bottom)); }
+  .mark { font-size: min(15vw, 52px); }
+  .form h1.signIn { margin-bottom: 19px; }
+  .or { margin-block: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .intro { display: none; }
+  .curtain, .intro { display: none; }
+  .screen:has(.intro, .curtain) :is(.motion, .stage) { pointer-events: auto; }
   .spinner { animation: none; }
   .form button { transition: none; }
 }
@@ -285,6 +301,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  justify-content: center;
   column-gap: 22px;
   margin-top: 14px;
   color: #d1cfd3;
@@ -296,3 +313,7 @@
 .links a:hover { text-decoration: underline; text-underline-offset: 4px; }
 
 .mark{text-shadow:0 2px 24px #08080ad9,0 0 4px #08080a55}
+
+@media (orientation:landscape) { .screen { background-image:url('/launch-wide.webp'); } }
+
+@media (max-width: 600px) { .scrim { background: linear-gradient(180deg, #08080a2e, #08080a80 32%, #08080a99 64%, #08080a88); } }

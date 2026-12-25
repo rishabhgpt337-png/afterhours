@@ -1,9 +1,9 @@
 import {NextRequest,NextResponse} from 'next/server'
 
-const open=new Set(['/auth','/auth/callback','/auth/verify','/auth/reset','/terms','/privacy','/safety','/support','/api/login','/favicon.ico','/icon-192.png','/icon-512.png','/manifest.webmanifest','/sw.js','/offline.css','/offline.js','/offline.html','/d2n-logo.jpg','/launch.mp4','/launch.webp'])
+const open=new Set(['/auth','/auth/callback','/auth/verify','/auth/reset','/terms','/privacy','/safety','/support','/api/login','/favicon.ico','/icon-192.png','/icon-512.png','/manifest.webmanifest','/sw.js','/offline.css','/offline.js','/offline.html','/d2n-logo.jpg','/launch-wide.mp4','/launch-wide.webp','/launch.mp4','/launch.webp'])
 export async function proxy(req:NextRequest){
   const path=req.nextUrl.pathname
-  if(open.has(path)||path.startsWith('/_next/static/')||path==='/_next/image'||path==='/_next/webpack-hmr'||(path==='/api/webhook'&&req.method==='POST'))return NextResponse.next()
+  if(open.has(path)||path.startsWith('/_next/static/')||path==='/_next/image'||path==='/_next/webpack-hmr'||((path==='/api/webhook'||path==='/api/host/identity/callback')&&req.method==='POST'))return NextResponse.next()
   // Keep the local PGlite connection in the app runtime, outside the proxy worker.
   const origin=process.env.APP_URL || (process.env.NODE_ENV!=='production'?'http://127.0.0.1:3100':'')
   if(!origin|| (process.env.NODE_ENV==='production'&&!origin.startsWith('https://')))return new NextResponse('Sign-in unavailable',{status:503})

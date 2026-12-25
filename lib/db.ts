@@ -16,8 +16,11 @@ const dbUrlFromEnv = () =>
     ''
   ).trim()
 
-export const demo = process.env.NODE_ENV !== 'production' &&
-  !dbUrlFromEnv() && process.env.DEMO_MODE !== 'false'
+// Fixtures are exclusive to isolated Node test workers. Never infer a website
+// login, identity or payment mode from missing hosted credentials.
+export const demo = process.env.NODE_ENV !== 'production' && !process.env.VERCEL &&
+  Boolean(process.env.NODE_TEST_CONTEXT) && !dbUrlFromEnv() && process.env.DEMO_MODE !== 'false'
+export const databaseConfigured = () => Boolean(dbUrlFromEnv()) && process.env.DEMO_MODE !== 'true'
 
 export const isDemoRuntime = demo
 
@@ -29,6 +32,7 @@ async function readSqlAsset(fileName: string) {
 }
 
 export async function localDb(memory = false): Promise<DB> {
+  if(!demo)throw new Error('Fixtures require an isolated test worker')
   const { PGlite } = await import('@electric-sql/pglite')
   const dataDir = memory ? undefined : path.join(process.cwd(), '.data', 'local')
   if (dataDir) await mkdir(dataDir, { recursive: true })
@@ -42,7 +46,7 @@ export async function localDb(memory = false): Promise<DB> {
         await tx.exec(await readSqlAsset('schema.sql'))
         await tx.exec(await readSqlAsset('seed.sql'))
       }
-      for (const name of ['reels.sql', 'host-rewards.sql', 'host-analytics.sql','age.sql','age-demo.sql','payments.sql','host-safety.sql','host-safety-demo.sql']) {
+      for (const name of ['reels.sql', 'host-rewards.sql', 'host-analytics.sql','age.sql','age-demo.sql','payments.sql','host-safety.sql','identity.sql','host-safety-demo.sql']) {
         await tx.exec(await readSqlAsset(name))
       }
     })
@@ -68,7 +72,7 @@ export async function localDb(memory = false): Promise<DB> {
 }
 
 async function connect(): Promise<DB> {
-  if (demo) return localDb()
+  if (demo) return localDb(true)
   if (process.env.DEMO_MODE === 'true') throw new Error('Demo mode requires development and no external database URL')
   const url = dbUrlFromEnv()
   if (!url) throw new Error('Database connection is required')

@@ -45,7 +45,7 @@ export default async function ClubAnalyticsPage() {
       >
         <EmptyState
           title="No venue data yet"
-          description="Register a club or switch to the Club Owner Demo Persona to inspect analytics."
+          description="Register a club to see its event and booking data."
           action={
             <Link href="/club">
               <Button variant="inverted">Go to Club Portal</Button>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Calendar, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react'
@@ -196,6 +197,8 @@ export function EventsExplorer({
   const {
     data,
     isLoading,
+    isError,
+    refetch,
     isFetching,
     isFetchingNextPage,
     hasNextPage,
@@ -355,6 +358,8 @@ export function EventsExplorer({
     return chips
   }, [filters])
 
+  const hasFilters = activeChips.some(chip => chip.key !== 'sort')
+
   return (
     <main className="mx-auto max-w-7xl pb-12">
       {/* Header Poster Block */}
@@ -381,7 +386,7 @@ export function EventsExplorer({
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search DJs, Bandra, Kitty Su, techno..."
+              placeholder="Search events, venues or neighbourhoods"
               aria-label="Search Mumbai events"
               className="min-h-[48px] w-full rounded-[var(--radius-card)] border border-[var(--border-bright)] bg-[var(--bg-elevated)] pr-10 pl-10 text-base text-[var(--fg)] placeholder:text-[var(--fg-muted)]/60 focus:border-[var(--orange)]"
             />
@@ -755,11 +760,19 @@ export function EventsExplorer({
                 </Button>
               ) : (
                 <p className="font-sans text-xs text-[var(--fg-muted)]">
-                  End of Mumbai events // {events.length} shown
+                  {events.length} {events.length === 1 ? 'event' : 'events'} shown
                 </p>
               )}
             </div>
           </>
+        ) : isError ? (
+          <EmptyState icon={<Calendar className="size-5" />} title="Couldn’t load events"
+            description="Check your connection and try again."
+            action={<Button onClick={() => void refetch()}>Try again</Button>} />
+        ) : !hasFilters ? (
+          <EmptyState icon={<Calendar className="size-5" />} title="No upcoming events yet"
+            description="New Mumbai events will appear here when hosts publish them."
+            action={<Link href="/host" className="inline-flex min-h-11 items-center rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-black">Host an event</Link>} />
         ) : (
           <EmptyState
             icon={<Calendar className="size-5" />}

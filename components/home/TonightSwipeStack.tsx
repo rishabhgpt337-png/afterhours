@@ -26,7 +26,7 @@ function isOptimizableSrc(src: string): boolean {
 
 function formatShortIST(iso: string): string {
   const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return 'TONIGHT · IST'
+  if (Number.isNaN(d.getTime())) return 'Date pending'
   return new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',
     weekday: 'short',
@@ -179,7 +179,7 @@ export function TonightSwipeStack({
             />
             <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
               <StickerBadge tone="acid" tilt="-2deg">
-                {activeIndex + 1}/{total} TONIGHT
+                {activeIndex + 1}/{total}
               </StickerBadge>
               {current.is_private ? (
                 <StickerBadge tone="orange" tilt="2deg">
@@ -222,7 +222,7 @@ export function TonightSwipeStack({
               </div>
 
               <Link
-                href={`/events/${current.slug || current.id}`}
+                href={`/events/${current.slug || current.id}?source=discovery`}
                 onClick={() => triggerHaptic('tap')}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-card)] border-2 border-[var(--ink)] bg-[var(--orange)] px-4 text-sm font-extrabold text-[var(--ink)] uppercase shadow-[3px_3px_0_#0A0A0B]"
               >
@@ -239,7 +239,7 @@ export function TonightSwipeStack({
         <button
           type="button"
           onClick={() => advance('left')}
-          aria-label="Skip to next tonight flyer"
+          aria-label="Skip to next event"
           className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] px-4 text-sm font-bold text-[var(--fg)] uppercase transition-colors hover:border-[var(--fg)]"
         >
           <X aria-hidden="true" className="size-4 text-[var(--orange)]" />
@@ -252,7 +252,7 @@ export function TonightSwipeStack({
             triggerHaptic('tap')
             setIndex((prev) => (prev - 1 + total) % total)
           }}
-          aria-label="Previous flyer"
+          aria-label="Previous event"
           className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[var(--radius-card)] border-2 border-[var(--border-bright)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:border-[var(--fg)] hover:text-[var(--fg)]"
         >
           <RotateCcw aria-hidden="true" className="size-4" />

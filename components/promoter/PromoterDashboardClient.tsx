@@ -201,7 +201,7 @@ export function PromoterDashboardClient({
       >
         <EmptyState
           title="Sign in to open Promoter Desk"
-          description="Apply to promote Mumbai nights or switch into Demo Promoter."
+          description="Sign in to apply for a referral code or view your bookings."
           action={
             <div className="flex flex-wrap gap-2">
               <Link href="/auth?next=/promoter">
@@ -224,7 +224,7 @@ export function PromoterDashboardClient({
       <DashboardShell
         workspace="promoter"
         title="Apply to Promote"
-        subtitle="Mint your referral code and earn on every ticket and VIP table."
+        subtitle="Request a referral code and track eligible ticket and VIP bookings."
         navItems={PROMOTER_NAV}
         user={{ name: user.display_name, avatar: user.avatar, role: user.role }}
         demoMode={demoMode}

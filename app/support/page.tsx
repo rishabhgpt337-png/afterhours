@@ -25,8 +25,8 @@ export default function Support() {
       </section>
       <section id="refunds">
         <h2>Tickets and refunds</h2>
-        <p>Check the event’s refundable percentage and deadline. In the demo, open <Link href="/account/tickets">Tickets</Link>, select an eligible pass and choose Refund. Review the amount before confirming. This applies to every pass on the original order.</p>
-        <p>Used or transferred passes normally exclude the order. A cancelled event qualifies for a full demo reversal. Check <Link href="/account/bookings">Bookings</Link> for the receipt. Demo transactions move no money.</p>
+        <p>Open <Link href="/account/bookings">Bookings</Link> for your order status and <Link href="/account/tickets">Tickets</Link> for confirmed passes. For a problem with a paid event, select Report an issue on the booking.</p>
+        <p>Live payments and refunds are currently unavailable. Check the event’s refund policy and deadline before contacting the seller.</p>
         <p>For an actual charge or missing ticket, contact the original ticket seller with the event, order reference and purchase date. Avoid retrying a payment until you’ve checked the order status.</p>
       </section>
       <section>

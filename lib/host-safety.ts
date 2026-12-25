@@ -1,15 +1,16 @@
+import {approveIdentity,beginIdentityCheck,providerEnabled} from './host-identity'
 import { demo, one, type DB } from './db'
 import { AppError, audit } from './payments'
 import { z } from 'zod'
 
 // Only opaque references to the private provider / operations case system.
 // Never accept uploaded KYC documents, payment destinations or public URLs.
-const reference = z.string().trim().regex(/^[A-Za-z][A-Za-z0-9_-]{5,79}$/)
+const reference = z.string().trim().regex(/^[A-Za-z][A-Za-z0-9_-]{5,79}$/).refine(value=>!/[0-9]{9,}/.test(value.replace(/[-_]/g,'')))
 const id = z.string().min(1).max(150)
 const reason = z.enum(['no_show','fraud','cancelled','other'])
 export const safetyInput = z.discriminatedUnion('action', [
-  z.object({ action:z.literal('submit'), eventId:id, venueCase:reference, providerCase:reference, contact:z.string().email().max(150), permits:z.literal(true) }).strict(),
-  z.object({ action:z.literal('approve'), eventId:id, identity:z.literal(true), business:z.literal(true), legalAccount:z.literal(true), kyc:z.literal(true), venue:z.literal(true), policy:z.literal(true) }).strict(),
+  z.object({ action:z.literal('submit'), eventId:id, consent:z.literal(true), method:z.enum(['manual','provider']), venueCase:reference, providerCase:reference, contact:z.string().email().max(150), permits:z.literal(true) }).strict(),
+  z.object({ action:z.literal('approve'), eventId:id, reference:z.string().uuid(),ageVerified:z.literal(true),phoneVerified:z.literal(true),contactVerified:z.literal(true), identity:z.literal(true), business:z.literal(true), legalAccount:z.literal(true), kyc:z.literal(true), venue:z.literal(true), policy:z.literal(true) }).strict(),
   z.object({ action:z.literal('reject'), eventId:id }).strict(),
   z.object({ action:z.literal('block'), eventId:id }).strict(),
   z.object({ action:z.literal('complete'), eventId:id, proof:reference }).strict(),
@@ -54,13 +55,18 @@ export async function assertPaidEventApproved(db:DB,eventId:string) {
   const event = await one<{ organizer_id:string, recipient:string }>(db,`
     SELECT e.organizer_id, COALESCE(c.owner_id,e.organizer_id) recipient FROM events e
     JOIN paid_event_reviews r ON r.event_id=e.id LEFT JOIN clubs c ON c.id=e.club_id
-    WHERE e.id=$1 AND e.status IN ('published','completed') AND e.ends_at>e.starts_at
+    JOIN host_identity_checks i ON i.event_id=e.id AND i.host_id=e.organizer_id
+    JOIN profiles reviewer ON reviewer.id=i.reviewed_by AND reviewer.role='admin' AND NOT reviewer.suspended
+    WHERE e.id=$1 AND i.reviewed_by=r.reviewed_by AND i.status='verified' AND i.reviewed_at>=i.consented_at
+      AND i.verified_min_age>=e.age_restriction AND i.phone_verified AND i.contact_verified AND i.business_verified AND i.kyc_verified AND i.legal_account_verified AND i.venue_verified
+      AND (i.method='manual' OR (i.method='demo' AND $2) OR (i.method='provider' AND $3))
+      AND e.status IN ('published','completed') AND e.ends_at>e.starts_at
       AND e.age_restriction>=18 AND r.status='approved' AND r.reviewed_by<>e.organizer_id
       AND NOT EXISTS (SELECT FROM safety_cases sc JOIN orders so ON so.id=sc.order_id
         WHERE sc.event_id=e.id AND sc.status='open' AND so.status<>'refunded' AND sc.reason IN ('fraud','no_show','cancelled'))
       AND r.reviewed_by<>COALESCE(c.owner_id,e.organizer_id)
       AND (c.id IS NULL OR c.verification_status='verified')
-    FOR SHARE OF e,r`,eventId)
+    FOR SHARE OF e,r,i,reviewer`,eventId,demo,providerEnabled())
   if (!event) throw new AppError('Paid event approval is required.',403)
   await cleared(db,event.organizer_id)
   if(event.recipient!==event.organizer_id) await cleared(db,event.recipient)
@@ -162,22 +168,29 @@ export async function safetyAction(db:DB,userId:string,raw:unknown) {
       await tx.query(`INSERT INTO paid_event_reviews(event_id,venue_case,contact) VALUES ($1,$2,$3)
         ON CONFLICT(event_id) DO UPDATE SET venue_case=excluded.venue_case,contact=excluded.contact,status='pending',
         reviewed_by=NULL,reviewed_at=NULL`,[id,input.venueCase,input.contact])
+      await beginIdentityCheck(tx,id,userId,input.method)
     } else {
       await requireReviewer(tx,userId,id)
       if(input.action==='approve'){
-        requireProvider()
         if (!event.valid || !event.paid || event.status!=='draft') throw new AppError('Only future paid drafts qualify.',409)
+        await approveIdentity(tx,id,userId,input.reference)
         const approved=await one(tx,`UPDATE paid_event_reviews SET status='approved',reviewed_by=$2,reviewed_at=now()
           WHERE event_id=$1 AND status='pending' RETURNING event_id`,id,userId)
         if(!approved) throw new AppError('Pending venue review required.',409)
         await tx.query(`UPDATE host_clearances h SET risk_status='cleared',account_snapshot=p.razorpay_account_id,
           reviewed_by=$2,reviewed_at=now() FROM profiles p WHERE h.host_id=$1 AND p.id=h.host_id
           AND h.risk_status='pending' AND length(p.razorpay_account_id)>0`,[event.organizer_id,userId])
-        await tx.query("UPDATE events SET status='published' WHERE id=$1",[id])
-        await assertPaidEventApproved(tx,id)
+        await cleared(tx,event.organizer_id)
+        if(event.recipient!==event.organizer_id) await cleared(tx,event.recipient)
+        // Signoff alone never opens live sales. No production hold provider is integrated.
+        if(demo){
+          await tx.query("UPDATE events SET status='published' WHERE id=$1",[id])
+          await assertPaidEventApproved(tx,id)
+        }
       } else if(input.action==='reject'){
         if(!await one(tx,`UPDATE paid_event_reviews SET status='rejected',reviewed_by=$2,reviewed_at=now()
           WHERE event_id=$1 AND status='pending' RETURNING event_id`,id,userId)) throw new AppError('No pending review.',409)
+        await tx.query("UPDATE host_identity_checks SET status='rejected',reviewed_by=$2,reviewed_at=now() WHERE event_id=$1 AND status IN ('pending','verified')",[id,userId])
       } else if(input.action==='block'){
         await tx.query("UPDATE host_clearances SET risk_status='blocked',reviewed_by=$2,reviewed_at=now() WHERE host_id=$1",[event.organizer_id,userId])
       } else if(input.action==='cancel'){
@@ -196,7 +209,7 @@ export async function safetyAction(db:DB,userId:string,raw:unknown) {
         await tx.query("UPDATE events SET status='completed' WHERE id=$1",[id])
       }
     }
-    await audit(tx,userId,'safety.'+input.action,id,'event',input.action==='submit'?{permits:true}:{})
+    await audit(tx,userId,'safety.'+input.action,id,'event',input.action==='submit'?{permits:true,consent:true,method:input.method}:{})
     return {ok:true}
   })
 }
@@ -241,19 +254,21 @@ export async function reviewQueue(db:DB,userId:string) {
   if(!actor||!['admin','host','club_owner'].includes(actor.role)) throw new AppError('Host or admin access required.',403)
   const admin=actor.role==='admin'
   const events=await db.query<{
-    id:string,title:string,status:string,starts_at:string,ends_at:string|null,venue_name:string,
+    id:string,title:string,status:string,age_restriction:number,starts_at:string,ends_at:string|null,venue_name:string,
     refund_policy_bps:number,refund_deadline_hours:number,risk_status:string|null,review:string|null,
     contact:string|null,venue_case:string|null,provider_case:string|null,completion_case:string|null,
-    confirmations:number,disputed:boolean,account_linked:boolean
-  }>(`SELECT e.id,e.title,e.status,e.starts_at,e.ends_at,e.venue_name,
+    confirmations:number,disputed:boolean,account_linked:boolean,identity_status:string|null,identity_method:string|null,reference:string|null
+  }>(`SELECT e.id,e.title,e.status,e.age_restriction,e.starts_at,e.ends_at,e.venue_name,
     e.refund_policy_bps,e.refund_deadline_hours,h.risk_status,r.status AS review,r.contact,
     r.venue_case,h.provider_case,r.completion_case,${evidence} AS confirmations,${holds} AS disputed,
+    i.status AS identity_status,i.method AS identity_method,i.reference,
     p.razorpay_account_id IS NOT NULL AS account_linked
     FROM events e LEFT JOIN clubs c ON c.id=e.club_id JOIN profiles p ON p.id=e.organizer_id
     LEFT JOIN host_clearances h ON h.host_id=e.organizer_id LEFT JOIN paid_event_reviews r ON r.event_id=e.id
+    LEFT JOIN host_identity_checks i ON i.event_id=e.id
     WHERE ($1 OR e.organizer_id=$2) AND ${paid}
     ORDER BY CASE WHEN ${holds} THEN 0 WHEN r.status='pending' THEN 1 ELSE 2 END,e.starts_at DESC LIMIT 200`,[admin,userId])
   const cases=admin?await db.query<{order_id:string,event_id:string,reason:string}>(`SELECT sc.order_id,sc.event_id,sc.reason FROM safety_cases sc JOIN orders o ON o.id=sc.order_id
     WHERE sc.status='open' AND o.status<>'refunded' ORDER BY sc.created_at LIMIT 200`):[]
-  return {events,cases,admin,demo}
+  return {events,cases,admin,demo,providerAvailable:providerEnabled()}
 }

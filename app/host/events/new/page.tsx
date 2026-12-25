@@ -43,7 +43,7 @@ export default async function NewHostEventPage() {
       {!user || !canHost ? (
         <EmptyState
           title="Host access required"
-          description="Activate a Host Studio plan or switch to the House Host demo persona first."
+          description="Sign in with a host or club owner account to create an event."
           action={
             <Link href="/host">
               <Button variant="inverted">Go to Host Studio</Button>

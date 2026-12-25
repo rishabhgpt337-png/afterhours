@@ -2,6 +2,8 @@
 -- These tables are accessed through Next using a trusted server connection.
 -- Direct PostgREST access could bypass QR, role, venue and reward checks.
 REVOKE ALL PRIVILEGES ON TABLE
+  public.host_identity_checks,
+  public.identity_callback_receipts,
   public.account_assurance,
   public.door_age_checks,
   public.payment_receipts,

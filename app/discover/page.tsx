@@ -38,7 +38,7 @@ export default async function HomePage() {
     <HomeClient
       initialFeatured={featuredRes.events}
       houseParties={housePartiesRes.events}
-      weekendPicks={weekendRes.events.length ? weekendRes.events : featuredRes.events}
+      weekendPicks={weekendRes.events}
       clubs={clubs}
       hosts={hosts}
       genreCounts={genreCounts}

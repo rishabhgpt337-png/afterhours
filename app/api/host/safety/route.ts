@@ -20,6 +20,7 @@ export async function GET(req:Request) {
 }
 export async function POST(req:Request) {
   try {
+    if(process.env.VERCEL_ENV==='preview')return Response.json({error:'Review submissions are disabled in this preview.'},{status:403})
     if(!originCheck(req)) throw new AppError('Invalid origin.',403)
     const actor=await requireUser()
     return Response.json(await safetyAction(await database(),actor.id,await req.json()))
