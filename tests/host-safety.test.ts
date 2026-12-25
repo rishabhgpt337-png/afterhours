@@ -43,6 +43,8 @@ test('paid review, independent attendance, hold, disputes, reconciliation and re
   await assert.rejects(safetyAction(db,'s-two',confirm),/booking/)
   await assert.rejects(safetyAction(db,'s-one',confirm),/scan/)
   await db.query("UPDATE tickets SET checked_in_by='demo-staff' WHERE event_id='s-event'")
+  await assert.rejects(safetyAction(db,'s-one',confirm),/scan/)
+  await db.query("INSERT INTO door_age_checks(ticket_id,staff_id,minimum_age) SELECT id,checked_in_by,21 FROM tickets WHERE event_id='s-event'")
   await safetyAction(db,'s-one',confirm)
   await safetyAction(db,'s-one',confirm)
   await assert.rejects(safetyAction(db,admin,complete),/two independent/)

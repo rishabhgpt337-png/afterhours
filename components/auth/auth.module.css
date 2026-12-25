@@ -294,3 +294,5 @@
 
 .links a { padding-block: 13px; }
 .links a:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+.mark{text-shadow:0 2px 24px #08080ad9,0 0 4px #08080a55}

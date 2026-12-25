@@ -25,6 +25,7 @@ export async function GET(req: Request) {
      AND (EXISTS(SELECT FROM profiles p WHERE p.id=$2 AND p.role='admin') OR EXISTS(SELECT FROM club_staff cs
        WHERE cs.club_id=e.club_id AND cs.user_id=$2 AND cs.status='active' AND cs.role IN ('manager','scanner')))`,eventId,user.id)
     if(!door)return Response.json({error:'Independent door staff required.'},{status:403})
+    if(url.searchParams.get('policy')==='1')return Response.json({minimumAge:door.minimum},{headers:{'Cache-Control':'private, no-store'}})
     const [tickets, stats] = await Promise.all([
       db.query<{
         id: string
@@ -87,6 +88,7 @@ export async function POST(req: Request) {
           .array(
             z.object({
               photoIdChecked: z.literal(true),
+        minimumAge:z.number().int().min(18).max(99),
         qrToken: z.string().min(1).max(300),
               eventId: z.string().optional(),
               scannedAt: z.string().optional(),
@@ -102,7 +104,7 @@ export async function POST(req: Request) {
       for (const scan of batchParsed.data.scans) {
         const result = await checkInTicket(db, {
           qrToken: scan.qrToken,
-          staffUserId: user.id, photoIdChecked:true,
+          staffUserId: user.id, photoIdChecked:true, minimumAge:scan.minimumAge,
           eventId: scan.eventId || batchParsed.data.eventId,
         })
         results.push({ qrToken: scan.qrToken, scannedAt: scan.scannedAt, result })
@@ -133,6 +135,7 @@ export async function POST(req: Request) {
     const single = z
       .object({
         photoIdChecked: z.literal(true),
+        minimumAge:z.number().int().min(18).max(99),
         qrToken: z.string().min(1, 'Enter or scan a QR token').max(300),
         eventId: z.string().optional(),
       })
@@ -140,7 +143,7 @@ export async function POST(req: Request) {
 
     const result = await checkInTicket(db, {
       qrToken: single.qrToken,
-      staffUserId: user.id, photoIdChecked:true,
+      staffUserId: user.id, photoIdChecked:true, minimumAge:single.minimumAge,
       eventId: single.eventId,
     })
 

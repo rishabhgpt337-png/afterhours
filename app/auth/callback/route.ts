@@ -1,3 +1,4 @@
+import {cookies} from 'next/headers'
 import {NextResponse} from 'next/server'
 import {createSupabaseServerClient} from '@/lib/auth'
 import {appOrigin,safeNext} from '@/lib/login'
@@ -8,7 +9,9 @@ export async function GET(req:Request){
   try{
     const origin=appOrigin(req)
     const params=new URL(req.url).searchParams
-    const next=safeNext(params.get('next'))
+    const jar=await cookies()
+    const next=safeNext(jar.get('d2n_return')?.value)
+    jar.set('d2n_return','',{path:'/auth/callback',maxAge:0})
     const url=new URL('/auth',origin)
     url.searchParams.set('next',next)
     const code=params.get('code')

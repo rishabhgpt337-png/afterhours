@@ -122,8 +122,6 @@ export async function syncSupabaseUserProfile(
   const displayName =
     (typeof meta.full_name === 'string' && meta.full_name) ||
     (typeof meta.name === 'string' && meta.name) ||
-    
-    
     'Guest'
   const avatar =
     (typeof meta.avatar_url === 'string' && meta.avatar_url) ||

@@ -57,7 +57,8 @@ export async function POST(req:Request){
     }
     if(!demo&&['google','email'].includes(action)){
       const auth=await createSupabaseServerClient()
-      const redirectTo=origin+'/auth/callback?next='+encodeURIComponent(next)
+      jar.set('d2n_return', next.slice(0,1500), {path:'/auth/callback',maxAge:3600,secure:true,httpOnly:true,sameSite:'lax'})
+      const redirectTo=origin+'/auth/callback'
       if(action==='google'){
         const {data,error}=await auth.auth.signInWithOAuth({provider:'google',options:{redirectTo,skipBrowserRedirect:true}})
         if(error||!data.url)return fail('Google sign-in is unavailable.',503)
@@ -68,8 +69,7 @@ export async function POST(req:Request){
       return response({ok:true})
     }
     return fail('Sign-in method unavailable.',403)
-  }catch(error){
-    if(demo)console.error('Local login failure',error instanceof Error?error.message.slice(0,95):'unknown')
+  }catch{
     return fail('Sign in is temporarily unavailable.',503)
   }
 }

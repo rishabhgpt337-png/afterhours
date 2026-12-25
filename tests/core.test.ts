@@ -330,8 +330,13 @@ test('6. QR ticket signing, authorized check-in, duplicate scan rejection (HH:MM
     eventId: 'evt-kittysu-neon',
   })
   assert.equal(missingAgeCheck.valid, false)
+  const minimumAge = (await db.query<{minimum:number}>("SELECT age_restriction AS minimum FROM events WHERE id='evt-kittysu-neon'"))[0].minimum
+  for(const scan of [
+    {staffUserId:'demo-staff',minimumAge:minimumAge-1},
+    {staffUserId:'demo-club-owner',minimumAge}
+  ]) assert.equal((await checkInTicket(db,{...scan,qrToken:signed,photoIdChecked:true})).valid,false)
   const firstScan = await checkInTicket(db, {
-    photoIdChecked: true,
+    photoIdChecked: true, minimumAge,
     qrToken: signed,
     staffUserId: 'demo-staff',
     eventId: 'evt-kittysu-neon',

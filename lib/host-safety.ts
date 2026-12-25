@@ -90,6 +90,8 @@ const independent = `NOT EXISTS (SELECT FROM club_staff cs WHERE cs.club_id=e.cl
   AND p.id<>e.organizer_id AND p.id<>COALESCE(c.owner_id,e.organizer_id)
   AND p.role='attendee' AND NOT p.suspended AND p.is_verified`
 const checked = `EXISTS (SELECT FROM tickets t JOIN profiles gate ON gate.id=t.checked_in_by
+  JOIN door_age_checks age_check ON age_check.ticket_id=t.id AND age_check.staff_id=gate.id
+    AND age_check.minimum_age>=greatest(18,e.age_restriction)
   WHERE t.order_id=o.id AND t.event_id=e.id AND t.status='checked_in'
   AND t.checked_in_at BETWEEN e.starts_at - interval '2 hours' AND e.ends_at
   AND gate.id<>p.id AND gate.id<>e.organizer_id AND gate.id<>COALESCE(c.owner_id,e.organizer_id)

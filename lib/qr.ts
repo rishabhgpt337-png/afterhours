@@ -112,7 +112,7 @@ interface TicketLookupRow {
  */
 export async function checkInTicket(
   db: DB,
-  params: { qrToken: string; staffUserId: string; eventId?: string; photoIdChecked?: boolean }
+  params: { qrToken: string; staffUserId: string; eventId?: string; photoIdChecked?: boolean; minimumAge?: number }
 ): Promise<CheckInResult> {
   const verified = verifyTicketToken(params.qrToken)
   if (!verified) {
@@ -199,7 +199,7 @@ export async function checkInTicket(
        FROM events e JOIN tickets t ON t.event_id=e.id JOIN orders o ON o.id=t.order_id
        JOIN profiles staff ON staff.id=$2 LEFT JOIN clubs c ON c.id=e.club_id
        WHERE t.id=$1 AND e.status='published' FOR SHARE OF e,o`,existing.id,params.staffUserId)
-    if(!door?.independent || params.photoIdChecked!==true){
+    if(!door?.independent || params.photoIdChecked!==true || params.minimumAge!==door.minimum){
       return {valid:false,code:'unauthorized',message:'An independent door reviewer must check photo ID and the event age limit.'}
     }
 

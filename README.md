@@ -14,6 +14,8 @@ Afterhours is a full-stack nightlife discovery, VIP table booking, private house
 
 ## Local Quickstart (Demo Mode)
 
+Start at / and complete the simulated email and 18+ setup. See [LAUNCH.md](LAUNCH.md) for current eligibility rules, private storage and manual host review.
+
 Requires **Node.js 22+** and **npm**.
 
 ```sh
@@ -60,10 +62,7 @@ npm start          # Serve production build on port 3100
    - Configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
    - Enable Email OTP / Magic Link and Google OAuth in Supabase Auth, adding `APP_URL/auth/callback` as an allowed redirect URL.
    - Create a public `event-covers` storage bucket (3 MB max, `image/jpeg`, `image/png`, `image/webp`).
-4. **Razorpay & Route**:
-   - Set **test-mode** `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`.
-   - Enable Razorpay Route linked accounts for club owners/hosts (`acc_...`).
-   - Point a Razorpay webhook to `https://<your-domain>/api/webhook` subscribed to `payment.captured`, `transfer.processed`, `transfer.failed`, `refund.processed`, and `refund.failed`.
+4. **Payments**. Real settlement and gateway calls are disabled. See [the provider requirements](LAUNCH.md) before considering a separate integration.
 5. **QR Signing Secret**: Set `TICKET_SECRET` to a random 32+ character string before deploying.
 
 ### Environment Variables Reference
