@@ -2,6 +2,8 @@
   position: relative;
   isolation: isolate;
   display: grid;
+  width: 100%;
+  overflow-x: hidden;
   min-height: 100vh;
   min-height: 100dvh;
   color: #f7f5f6;
@@ -162,7 +164,7 @@
 }
 
 .form input::placeholder { color: #a8a5af; }
-.form input[type='date'] { display: block; appearance: none; }
+.form input[type='date'] { display: flex; align-items: center; max-width: 100%; appearance: none; -webkit-appearance: none; }
 .form input:focus, .dial:focus-within {
   border-color: #ff51ab;
   outline: 2px solid #ff00884a;
@@ -178,6 +180,8 @@
   position: relative;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 7px;
