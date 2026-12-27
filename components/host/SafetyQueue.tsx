@@ -3,8 +3,8 @@ import {useState} from 'react'
 import {useRouter} from 'next/navigation'
 import type {reviewQueue} from '@/lib/host-safety'
 
-const field='w-full rounded-lg border border-white/20 bg-black p-3 text-sm'
-const button='rounded-full bg-[#ff0088] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40'
+const field='w-full min-h-[44px] rounded-lg border border-white/20 bg-black p-3 text-base'
+const button='min-h-[44px] rounded-full bg-[#ff0088] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40'
 const checks={ageVerified:'Age meets the event minimum',phoneVerified:'Control of the registered phone verified independently',contactVerified:'Verified control of the listed email through an independent contact check',identity:'Identity matched using the selected verification method',business:'Business verified',kyc:'Provider KYC cleared',legalAccount:'Legal payout account ownership verified',venue:'Venue booking and permission verified',policy:'Dates, contact and refund terms verified'}
 export function SafetyQueue({events,cases,admin,demo,providerAvailable}:Awaited<ReturnType<typeof reviewQueue>>){
   const router=useRouter()
@@ -42,11 +42,11 @@ export function SafetyQueue({events,cases,admin,demo,providerAvailable}:Awaited<
           </select>
         </label>
         <p className="text-sm text-white/70">For manual review, show your ID privately to the reviewer. Never enter an ID number or upload a document here. We record the outcome and a private case reference.</p>
-        <label className="text-sm"><input required type="checkbox"/> I consent to the selected identity, age and contact checks and use of its result to review my paid event.</label>
+        <label className="flex min-h-[44px] items-start gap-2.5 text-sm"><input className="mt-0.5 size-5 shrink-0" required type="checkbox"/> <span>I consent to the selected identity, age and contact checks and use of its result to review my paid event.</span></label>
         <input className={field} name="providerCase" required aria-label="Provider case" placeholder="Provider case e.g. KYC_1234"/>
         <input className={field} name="venueCase" required aria-label="Venue case" placeholder="Venue permission case e.g. VENUE_1234"/>
         <input className={field} type="email" name="contact" required aria-label="Organizer contact" placeholder="Private organizer contact email"/>
-        <label className="text-sm"><input required type="checkbox"/> I confirm venue permission, permits and the cancellation terms above.</label>
+        <label className="flex min-h-[44px] items-start gap-2.5 text-sm"><input className="mt-0.5 size-5 shrink-0" required type="checkbox"/> <span>I confirm venue permission, permits and the cancellation terms above.</span></label>
         <button disabled={busy} className={button}>Submit for review</button>
       </form>}
       {admin&&<div className="space-y-4">
@@ -54,9 +54,9 @@ export function SafetyQueue({events,cases,admin,demo,providerAvailable}:Awaited<
           ev.preventDefault()
           void send(e.id,'approve',{reference:e.reference,...Object.fromEntries(Object.keys(checks).map(key=>[key,true]))})
         }}>
-          {Object.entries(checks).map(([key,label])=><label className="text-sm" key={key}><input type="checkbox" required/> {label}</label>)}
+          {Object.entries(checks).map(([key,label])=><label className="flex min-h-[44px] items-start gap-2.5 text-sm" key={key}><input className="mt-0.5 size-5 shrink-0" type="checkbox" required/> <span>{label}</span></label>)}
           <button className={button} disabled={busy||!e.account_linked||!e.reference||(e.identity_method==='provider'&&e.identity_status!=='verified')}>{demo?'Approve paid event':'Record verification only'}</button>
-          <button type="button" disabled={busy} onClick={()=>void send(e.id,'reject')}>Reject submission</button>
+          <button type="button" className="min-h-[44px] rounded-full border border-white/20 px-4 py-2 text-sm font-medium" disabled={busy} onClick={()=>void send(e.id,'reject')}>Reject submission</button>
         </form>}
         {e.status==='published'&&e.review==='approved'&&!e.disputed&&e.confirmations>=2&&<form className="grid gap-2" onSubmit={ev=>{
           ev.preventDefault()
@@ -73,13 +73,13 @@ export function SafetyQueue({events,cases,admin,demo,providerAvailable}:Awaited<
           <input className={field} name="proof" required aria-label="Investigation case" placeholder="Investigation reference to dismiss claim"/>
           <button disabled={busy} className={button}>Dismiss after investigation</button>
         </form>)}
-        {e.risk_status==='cleared'&&<button className="text-sm text-[#ff70b9]" disabled={busy} onClick={()=>{if(window.confirm('Block paid activity and settlements for this organizer?'))void send(e.id,'block')}}>Block organizer</button>}
+        {e.risk_status==='cleared'&&<button className="min-h-[44px] text-sm text-[#ff70b9]" disabled={busy} onClick={()=>{if(window.confirm('Block paid activity and settlements for this organizer?'))void send(e.id,'block')}}>Block organizer</button>}
         {['published','completed'].includes(e.status)&&<form className="flex flex-wrap gap-3" onSubmit={ev=>{
           ev.preventDefault()
           if(window.confirm('Cancel event and reverse all demo orders?'))void send(e.id,'cancel',Object.fromEntries(new FormData(ev.currentTarget)))
         }}>
-          <select name="reason" aria-label="Reason for cancellation" className="rounded-lg bg-black px-2 text-sm"><option value="cancelled">Cancellation</option><option value="no_show">No-show</option><option value="fraud">Confirmed fraud</option></select>
-          <button disabled={busy||!demo} className="text-sm text-[#ff70b9]">Cancel and refund</button>
+          <select name="reason" aria-label="Reason for cancellation" className="min-h-[44px] rounded-lg bg-black px-3 text-base"><option value="cancelled">Cancellation</option><option value="no_show">No-show</option><option value="fraud">Confirmed fraud</option></select>
+          <button disabled={busy||!demo} className="min-h-[44px] text-sm text-[#ff70b9]">Cancel and refund</button>
         </form>}
       </div>}
       {notice.id===e.id&&<p role="status" className="text-sm">{notice.text}</p>}

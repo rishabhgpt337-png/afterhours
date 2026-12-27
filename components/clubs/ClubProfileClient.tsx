@@ -210,7 +210,7 @@ export function ClubProfileClient({
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Cover Header */}
       <section className="overflow-hidden rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--bg-elevated)]">
-        <div className="relative aspect-[21/9] min-h-[240px] w-full bg-[var(--bg-raised)]">
+        <div className="relative min-h-[300px] w-full bg-[var(--bg-raised)] sm:aspect-[21/9] sm:min-h-[260px]">
           <Image
             src={club.cover}
             alt={club.name}
@@ -224,7 +224,7 @@ export function ClubProfileClient({
             className="absolute inset-0 bg-gradient-to-t from-[oklch(0.08_0_0/0.92)] via-[oklch(0.08_0_0/0.35)] to-transparent"
           />
 
-          <div className="absolute right-6 bottom-6 left-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="relative z-10 flex min-h-[300px] flex-col justify-end gap-4 p-4 sm:min-h-[260px] sm:flex-row sm:items-end sm:justify-between sm:p-6">
             <div className="flex items-center gap-4">
               <Avatar src={club.logo || club.cover} name={club.name} size="lg" />
               <div className="space-y-1">

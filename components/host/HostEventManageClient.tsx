@@ -332,7 +332,7 @@ export function HostEventManageClient({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 divide-x divide-[var(--border)] rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg)]">
+                <div className="grid grid-cols-1 divide-y divide-[var(--border)] rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                   <div className="p-3">
                     <p className="text-xs text-[var(--fg-muted)]">Gross sales</p>
                     <p className="num mt-1 font-display text-lg font-semibold text-[var(--fg)]">
@@ -498,8 +498,8 @@ export function HostEventManageClient({
                   onClick={() => setGuestFilter(status)}
                   className={
                     guestFilter === status
-                      ? 'min-h-[34px] rounded-[var(--radius-sm)] border border-[var(--fg)] bg-[var(--fg)] px-3 text-xs font-medium text-[var(--bg)]'
-                      : 'min-h-[34px] rounded-[var(--radius-sm)] border border-[var(--border-bright)] px-3 text-xs font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                      ? 'min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--fg)] bg-[var(--fg)] px-3 text-xs font-medium text-[var(--bg)]'
+                      : 'min-h-[44px] rounded-[var(--radius-sm)] border border-[var(--border-bright)] px-3 text-xs font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]'
                   }
                 >
                   {status === 'all' ? 'All guests' : status[0].toUpperCase() + status.slice(1)}
@@ -509,7 +509,7 @@ export function HostEventManageClient({
                 value={guestSearch}
                 onChange={(e) => setGuestSearch(e.target.value)}
                 placeholder="Search guest or order ID..."
-                className="min-h-[36px] w-56 text-xs"
+                className="min-h-[44px] w-full text-base sm:w-56 sm:text-sm"
               />
             </div>
 
@@ -623,7 +623,7 @@ export function HostEventManageClient({
 
           {tickets.length > 0 ? (
             <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-              <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
                 <h3 className="font-display text-sm font-semibold text-[var(--fg)]">
                   Issued Door Passes ({tickets.length})
                 </h3>
@@ -656,7 +656,7 @@ export function HostEventManageClient({
                           toast({ title: 'QR token copied', variant: 'success' })
                         }}
                         aria-label={`Copy token for ${t.attendee_name}`}
-                        className="inline-flex size-8 items-center justify-center rounded-[6px] border border-[var(--border)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                        className="inline-flex size-11 items-center justify-center rounded-[6px] border border-[var(--border)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
                       >
                         <Copy aria-hidden="true" className="size-3.5" />
                       </button>

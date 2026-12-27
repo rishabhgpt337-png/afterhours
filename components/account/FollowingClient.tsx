@@ -266,7 +266,7 @@ export function FollowingClient({
                   <Card key={host.follow_id}>
                     <CardContent className="flex flex-col gap-4 p-5">
                       <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
                           <Avatar src={host.avatar} name={host.display_name} size="lg" />
                           <div>
                             <div className="flex items-center gap-1.5">

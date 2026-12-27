@@ -7,8 +7,8 @@
 .postBtn,.primary{background:var(--reel-pink);color:#08080a}
 .postBtn{padding:9px 12px}.primary:disabled,.postBtn:disabled,.secondary:disabled{opacity:.5;cursor:not-allowed}
 .secondary{background:transparent;color:#f7f5f6;border-color:#42424a}
-.tabs{display:flex;gap:24px;padding:0 18px;border-bottom:1px solid #222228;height:35px;align-items:stretch}
-.tabs button{background:transparent;color:var(--reel-muted);font-weight:700;font-size:13px;border:0;border-bottom:2px solid transparent;padding:0 1px;cursor:pointer}
+.tabs{display:flex;gap:24px;padding:0 18px;border-bottom:1px solid #222228;min-height:44px;align-items:stretch}
+.tabs button{background:transparent;color:var(--reel-muted);font-weight:700;font-size:13px;border:0;border-bottom:2px solid transparent;padding:10px 1px;min-height:44px;cursor:pointer}
 .tabs .selected{color:#fff;border-bottom-color:var(--reel-pink)}
 .scroller{height:calc(100dvh - 56px - 58px - 100px - env(safe-area-inset-bottom));min-height:300px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior-y:contain;scrollbar-width:none;outline-offset:-2px}
 .scroller::-webkit-scrollbar{display:none}
@@ -18,7 +18,7 @@
 .topBadge{position:absolute;z-index:2;top:15px;left:15px;display:flex;align-items:center;gap:6px;border:1px solid #ffffff33;border-radius:24px;background:#08080abb;backdrop-filter:blur(16px);font-size:11px;font-weight:600;padding:7px 10px}
 .playTap{position:absolute;inset:0 70px 118px 0;display:grid;place-items:center;background:transparent;border:0;color:white;z-index:2}
 .actions{position:absolute;right:12px;bottom:110px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:14px}
-.action{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:44px;min-height:39px;justify-content:center;color:#fff;text-shadow:0 1px 6px #000;background:#08080a88;border-radius:32px;padding:8px;cursor:pointer;text-decoration:none;font-size:11px;font-weight:600}
+.action{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:44px;min-height:44px;justify-content:center;color:#fff;text-shadow:0 1px 6px #000;background:#08080a88;border-radius:32px;padding:8px;cursor:pointer;text-decoration:none;font-size:11px;font-weight:600}
 .caption{position:absolute;z-index:3;left:17px;right:17px;bottom:15px;color:#fff;pointer-events:none}
 .caption .author{font-size:16px;font-weight:800}
 .caption p{font-size:13px;line-height:1.42;margin:5px 50px 12px 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -37,11 +37,11 @@
 .reviewVideo{width:100%;max-height:420px;background:#000;border-radius:12px}
 .reviewActions{display:flex;gap:8px;flex-wrap:wrap}
 .more{display:block;width:100%;padding:17px;background:var(--reel-panel);color:#fff;scroll-snap-align:end}
-.feedback{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;padding:10px 14px;margin:0;background:#221520;color:#fff}.feedback button{color:var(--reel-pink);font-weight:700}
+.feedback{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;padding:10px 14px;margin:0;background:#221520;color:#fff}.feedback button{color:var(--reel-pink);font-weight:700;min-height:44px;min-width:44px;padding:8px 10px}
 .overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;background:#000b;backdrop-filter:blur(6px)}
 .panel{width:min(100%,480px);max-height:92dvh;overflow:auto;overscroll-behavior:contain;background:var(--reel-panel);border:1px solid #ffffff16;border-radius:22px 22px 0 0;padding:20px 22px calc(24px + env(safe-area-inset-bottom));box-shadow:0 -20px 80px #0008}
 .panelHeader{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}.panelHeader h2{font-family:inherit;font-weight:800;font-size:24px;letter-spacing:-.035em;margin:0}
-.panelHeader button{background:transparent;color:#fff;padding:6px}
+.panelHeader button{background:transparent;color:#fff;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
 .form,.form label,.panel>label{display:flex;flex-direction:column;gap:7px}.form{gap:16px}
 .form label,.panel>label{font-size:13px;font-weight:600}
 .form select,.form textarea,.panel select{background:#0f0f13;color:#fff;border:1px solid #ffffff24;border-radius:10px;padding:12px;width:100%;font:inherit;font-size:16px}

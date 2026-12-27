@@ -73,7 +73,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       lang="en"
       className="dark"
     >
-      <body className="min-h-screen bg-[var(--bg)] font-sans text-base text-[var(--fg)] antialiased selection:bg-[var(--orange)] selection:text-[var(--ink)]">
+      <body className="min-h-dvh bg-[var(--bg)] font-sans text-base text-[var(--fg)] antialiased selection:bg-[var(--orange)] selection:text-[var(--ink)]">
 
         <AppProviders>
           <AppChrome

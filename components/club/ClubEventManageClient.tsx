@@ -521,12 +521,13 @@ export function ClubEventManageClient({
 
         {/* Guests & Tiers */}
         <TabsContent value="guests" className="grid gap-6">
-          <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)]">
+          <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)]">
             <div className="border-b border-[var(--border)] px-5 py-3.5">
               <h2 className="font-display text-sm font-semibold text-[var(--fg)]">
                 Ticket Tiers ({tiers.length})
               </h2>
             </div>
+            <div className="overflow-x-auto">
             <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b border-[var(--border)] text-left text-xs font-normal text-[var(--fg-muted)]">
@@ -547,10 +548,11 @@ export function ClubEventManageClient({
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
 
-          <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)]">
-            <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
+          <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3.5">
               <h2 className="font-display text-sm font-semibold text-[var(--fg)]">
                 Ticket Orders ({ticketGuests.length})
               </h2>
@@ -561,6 +563,7 @@ export function ClubEventManageClient({
                 </Button>
               </a>
             </div>
+            <div className="overflow-x-auto">
             <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b border-[var(--border)] text-left text-xs font-normal text-[var(--fg-muted)]">
@@ -585,6 +588,7 @@ export function ClubEventManageClient({
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         </TabsContent>
 
@@ -767,7 +771,7 @@ export function ClubEventManageClient({
               }}
             />
           ) : (
-            <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
               <div>
                 <h2 className="font-display text-base font-semibold text-[var(--fg)]">
                   Event Configuration

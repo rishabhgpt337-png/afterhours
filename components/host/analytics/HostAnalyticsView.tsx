@@ -25,7 +25,7 @@ export function HostAnalyticsView({ data, selectedEvent, demoMode }: { data: Ana
         </select><button className="min-h-11 rounded-xl bg-[var(--accent)] px-4 font-semibold text-black">Apply</button>
       </form>
     </div>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {stat('Confirmed checkout',moneyAlways(m.gross_paise), 'Gross buyer payments')}
       {stat('Organizer amount',moneyAlways(m.organizer_net_paise), 'Order snapshot, before separate adjustments')}
       {stat('Unique buyers',String(m.buyers), m.orders + (m.orders === 1 ? ' confirmed order' : ' confirmed orders'))}
@@ -49,7 +49,7 @@ export function HostAnalyticsView({ data, selectedEvent, demoMode }: { data: Ana
     </section>
     <section className="rounded-2xl border border-white/10 bg-[var(--bg-elevated)] p-5">
       <h2 className="text-lg font-semibold">Checkout recovery</h2>
-      <div className="mt-4 grid grid-cols-2 gap-3">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {stat('Active holds',String(m.pending_count), moneyAlways(m.pending_paise)+' potential value')}
         {stat('Expired holds',String(m.expired_count), moneyAlways(m.expired_paise)+' historical value')}
       </div>

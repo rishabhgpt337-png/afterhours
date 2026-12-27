@@ -368,7 +368,7 @@ export function EventEditorForm({
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-6">
       {/* Step-flow Bar */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {STEPS.map((s) => {
           const active = step === s.id
           const done = step > s.id

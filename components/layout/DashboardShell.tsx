@@ -219,14 +219,14 @@ export function DashboardShell({
   )
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)]">
+    <div className="min-h-dvh bg-[var(--bg)] text-[var(--fg)]">
       {/* Desktop 232px sidebar */}
       <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-[232px] md:flex-col md:border-r md:border-[var(--line)] md:bg-[var(--bg)]">
         {sidebarBody()}
       </aside>
 
-      {/* Mobile 54px top bar + slide-over navigation sheet */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--line)] bg-[#0A0A0B]/95 backdrop-blur-md px-3 pt-[env(safe-area-inset-top)] md:hidden">
+      {/* Mobile top bar + slide-over navigation sheet */}
+      <header className="sticky top-0 z-30 flex min-h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b border-[var(--line)] bg-[#0A0A0B]/95 px-3 py-1 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden">
         <div className="flex min-w-0 items-center gap-2">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
